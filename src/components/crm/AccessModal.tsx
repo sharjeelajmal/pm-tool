@@ -92,7 +92,7 @@ export function AccessModal() {
                 <div className="flex items-center gap-3 pl-12 sm:pl-0">
                   <div
                     className={cn(
-                      "inline-flex rounded-lg bg-slate-100 dark:bg-white/5 p-0.5 text-[11px] font-semibold transition-opacity",
+                      "flex-1 sm:flex-none inline-flex rounded-lg bg-slate-100 dark:bg-white/5 p-0.5 text-[11px] pointer-coarse:text-xs font-semibold transition-opacity",
                       !user.hasAccess && "opacity-40 pointer-events-none"
                     )}
                   >
@@ -102,7 +102,7 @@ export function AccessModal() {
                         type="button"
                         onClick={() => update(user, true, scope)}
                         className={cn(
-                          "px-2.5 py-1 rounded-md cursor-pointer",
+                          "flex-1 sm:flex-none px-2.5 py-1 pointer-coarse:py-2 rounded-md cursor-pointer whitespace-nowrap transition-colors",
                           user.scope === scope
                             ? "bg-white dark:bg-[#1E293B] text-slate-900 dark:text-white shadow-sm"
                             : "text-slate-500"

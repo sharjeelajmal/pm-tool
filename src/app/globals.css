@@ -5,18 +5,104 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  /* Inherit geist font variables or use system fonts */
-  --font-sans: "Inter", var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Roboto Mono, monospace;
-  
+  --font-sans: var(--font-inter), "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "Cascadia Code", "Roboto Mono", monospace;
+
   /* Override backgrounds and sidebar custom transparency */
   --color-navy-950: #0B1120;
   --color-slate-50: #F8FAFC;
+
+  /* Design system: brand + surfaces (use as bg-brand, text-brand, bg-canvas, bg-surface …) */
+  --color-brand: #2563EB;
+  --color-brand-2: #4F46E5;
+
+  --animate-fade-up: fade-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-float-slow: app-float 18s ease-in-out infinite;
 
   @keyframes shimmer {
     0% { transform: translateX(-100%); }
     100% { transform: translateX(100%); }
   }
+  @keyframes fade-up {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes app-float {
+    0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+    50% { transform: translate3d(24px, -20px, 0) scale(1.06); }
+  }
+}
+
+/* Runtime (light/dark) colours: inline so bg-canvas / bg-surface follow the .dark class. */
+@theme inline {
+  --color-canvas: var(--app-bg);
+  --color-surface: var(--app-surface);
+}
+
+/* ================================================================
+   PM Tool design system — shared by Notes, Leads and Projects.
+   Layout: desktop sidebar ≥ lg (1024px); below that the app runs in
+   "mobile app" mode with a top bar and a bottom tab bar.
+   ================================================================ */
+:root {
+  --app-bg: #F5F7FB;
+  --app-surface: #FFFFFF;
+  --app-topbar-h: 56px;
+  --app-tabbar-h: 64px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  /* Space content must leave at the bottom on mobile so the tab bar never covers it. */
+  --app-bottom-space: calc(var(--app-tabbar-h) + 28px + var(--safe-bottom));
+}
+.dark {
+  --app-bg: #0B1120;
+  --app-surface: #0F172A;
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+  text-size-adjust: 100%;
+}
+@media (display-mode: standalone) {
+  body { overscroll-behavior-y: none; }
+}
+
+@utility pt-safe { padding-top: env(safe-area-inset-top, 0px); }
+@utility pb-safe { padding-bottom: env(safe-area-inset-bottom, 0px); }
+/* Bottom padding for scroll areas that sit above the mobile tab bar (0 on desktop). */
+@utility pb-tabbar { padding-bottom: var(--app-bottom-space); }
+@media (min-width: 1024px) { .pb-tabbar { padding-bottom: 2rem; } }
+
+/* Cards & glass */
+@utility surface-card {
+  background: var(--app-surface);
+  border: 1px solid rgb(226 232 240 / 0.75);
+  border-radius: 1.25rem;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.04), 0 12px 32px -16px rgb(15 23 42 / 0.14);
+}
+.dark .surface-card {
+  border-color: rgb(255 255 255 / 0.07);
+  box-shadow: 0 12px 32px -16px rgb(0 0 0 / 0.6);
+}
+@utility glass {
+  background: rgb(255 255 255 / 0.72);
+  backdrop-filter: blur(20px) saturate(1.6);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+}
+.dark .glass { background: rgb(15 23 42 / 0.72); }
+@utility text-brand-gradient {
+  background: linear-gradient(120deg, #2563EB 0%, #4F46E5 55%, #7C3AED 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+@utility bg-brand-gradient { background-image: linear-gradient(135deg, #2563EB 0%, #4F46E5 100%); }
+@utility app-dot-grid {
+  background-image: radial-gradient(rgb(148 163 184 / 0.22) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-up, .animate-float-slow { animation: none; }
 }
 
 /* Global smooth transition for background-color, border-color, and text-color */

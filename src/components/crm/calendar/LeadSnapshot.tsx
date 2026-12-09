@@ -66,7 +66,7 @@ export function LeadSnapshot({ contactId }: { contactId: string }) {
             <StatusBadge status={contact.status} />
           </div>
         </div>
-        <Link href={`/crm/contacts/${contact.id}`} className="text-[11px] font-bold text-blue-600 hover:underline inline-flex items-center gap-1 shrink-0">
+        <Link href={`/crm/contacts/${contact.id}`} className="text-[11px] font-bold text-blue-600 hover:underline inline-flex items-center gap-1 shrink-0 pointer-coarse:py-2 pointer-coarse:-my-2">
           Profile <ExternalLink className="w-3 h-3" />
         </Link>
       </div>
@@ -93,12 +93,12 @@ export function LeadSnapshot({ contactId }: { contactId: string }) {
             value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder="What did you talk about? Add a note…"
-            className="min-h-[64px] text-xs"
+            className="min-h-[64px] text-base sm:text-xs"
             onKeyDown={(e) => {
               if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) addNote();
             }}
           />
-          <Button size="xs" variant="primary" icon={Send} loading={saving} disabled={!note.trim()} onClick={addNote} className="self-end">
+          <Button size="xs" variant="primary" icon={Send} loading={saving} disabled={!note.trim()} onClick={addNote} className="self-end pointer-coarse:h-9 pointer-coarse:px-4">
             Save note
           </Button>
         </div>

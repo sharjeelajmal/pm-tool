@@ -123,11 +123,11 @@ export function OpportunityModal({
       footer={
         <>
           {opportunity && (
-            <Button size="sm" variant="ghost" icon={Trash2} onClick={remove} className="mr-auto text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10">
-              Delete
+            <Button size="sm" variant="ghost" icon={Trash2} onClick={remove} aria-label="Delete opportunity" className="mr-auto text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10">
+              <span className="hidden sm:inline">Delete</span>
             </Button>
           )}
-          <Button size="sm" onClick={onClose}>
+          <Button size="sm" onClick={onClose} className="max-sm:hidden">
             Cancel
           </Button>
           <Button size="sm" variant="primary" loading={saving} disabled={!contact || !pipelineId || !stageId} onClick={save}>
@@ -143,7 +143,7 @@ export function OpportunityModal({
         {opportunity?.contact && (
           <Link
             href={`/crm/contacts/${opportunity.contact.id}`}
-            className="self-start -mt-2 inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline"
+            className="self-start -mt-2 inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline pointer-coarse:py-2 pointer-coarse:-my-1"
           >
             Open lead profile <ExternalLink className="w-3 h-3" />
           </Link>

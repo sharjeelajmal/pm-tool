@@ -3,7 +3,7 @@
 import * as React from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Clock } from "lucide-react";
-import { Dropdown, Popover, cn, controlClass, type DropdownOption } from "@/components/crm/ui";
+import { Dropdown, Popover, cn, controlClass, useInSheet, type DropdownOption } from "@/components/crm/ui";
 
 // Dates are exchanged as "YYYY-MM-DD" (local) and times as "HH:mm".
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -48,6 +48,8 @@ export function MonthCalendar({
   const [month, setMonth] = React.useState(() => new Date(start.getFullYear(), start.getMonth(), 1));
   const [dir, setDir] = React.useState(0);
   const [hover, setHover] = React.useState<Date | null>(null);
+  // Inside a phone bottom sheet the calendar fills the width with larger tap targets.
+  const fluid = useInSheet();
   const today = new Date();
 
   const shift = (delta: number) => {
@@ -64,9 +66,9 @@ export function MonthCalendar({
   const rTo = range?.to || (rFrom && hover && hover >= rFrom ? hover : null);
 
   return (
-    <div className="w-[272px] select-none">
+    <div className={cn("select-none", fluid ? "w-full max-w-[400px] mx-auto" : "w-[272px]")}>
       <div className="flex items-center justify-between px-1 pb-2">
-        <button type="button" onClick={() => shift(-1)} className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer" aria-label="Previous month">
+        <button type="button" onClick={() => shift(-1)} className={cn("rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer", fluid ? "w-10 h-10" : "w-8 h-8")} aria-label="Previous month">
           <ChevronLeft className="w-4 h-4" />
         </button>
         <AnimatePresence mode="popLayout" initial={false} custom={dir}>
@@ -82,7 +84,7 @@ export function MonthCalendar({
             {month.toLocaleDateString("en-US", { month: "long", year: "numeric" })}
           </motion.span>
         </AnimatePresence>
-        <button type="button" onClick={() => shift(1)} className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer" aria-label="Next month">
+        <button type="button" onClick={() => shift(1)} className={cn("rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer", fluid ? "w-10 h-10" : "w-8 h-8")} aria-label="Next month">
           <ChevronRight className="w-4 h-4" />
         </button>
       </div>
@@ -116,7 +118,8 @@ export function MonthCalendar({
                   onMouseEnter={() => setHover(day)}
                   onClick={() => onPick(day)}
                   className={cn(
-                    "relative h-9 text-xs font-semibold cursor-pointer transition-colors disabled:opacity-30 disabled:cursor-not-allowed",
+                    "relative font-semibold cursor-pointer transition-colors disabled:opacity-30 disabled:cursor-not-allowed",
+                    fluid ? "h-11 text-sm" : "h-9 text-xs",
                     inRange && "bg-blue-50 dark:bg-blue-500/10",
                     sameDay(day, rFrom) && rTo && "bg-gradient-to-r from-transparent from-50% to-blue-50 to-50% dark:to-blue-500/10",
                     sameDay(day, rTo) && rFrom && !sameDay(rFrom, rTo) && "bg-gradient-to-l from-transparent from-50% to-blue-50 to-50% dark:to-blue-500/10"
@@ -124,9 +127,10 @@ export function MonthCalendar({
                 >
                   <span
                     className={cn(
-                      "mx-auto w-9 h-9 rounded-xl flex items-center justify-center transition-all",
+                      "mx-auto rounded-xl flex items-center justify-center transition-all",
+                      fluid ? "w-10 h-10" : "w-9 h-9",
                       isSel
-                        ? "bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-[0_6px_14px_-6px_rgba(37,99,235,0.9)] scale-105"
+                        ? "bg-blue-600 text-white shadow-sm scale-105"
                         : inMonth
                         ? "text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10"
                         : "text-slate-300 dark:text-slate-600 hover:bg-slate-50 dark:hover:bg-white/5"
@@ -175,6 +179,7 @@ export function DatePicker({
   return (
     <Popover
       width={296}
+      title={placeholder}
       trigger={(props) => (
         <button
           {...props}
@@ -204,7 +209,7 @@ export function DatePicker({
                 onChange(ymd(new Date()));
                 close();
               }}
-              className="px-2.5 py-1.5 rounded-lg text-xs font-bold text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-500/10 cursor-pointer"
+              className="px-2.5 py-1.5 pointer-coarse:py-2.5 pointer-coarse:px-4 rounded-lg text-xs pointer-coarse:text-sm font-bold text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-500/10 cursor-pointer"
             >
               Today
             </button>
@@ -215,7 +220,7 @@ export function DatePicker({
                   onChange("");
                   close();
                 }}
-                className="px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+                className="px-2.5 py-1.5 pointer-coarse:py-2.5 pointer-coarse:px-4 rounded-lg text-xs pointer-coarse:text-sm font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
               >
                 Clear
               </button>
@@ -248,7 +253,7 @@ export function DateTimePicker({ value, onChange }: { value: string; onChange: (
   return (
     <div className="flex gap-2 min-w-0">
       <DatePicker value={d} onChange={(nd) => onChange(nd ? `${nd}T${t || "10:00"}` : "")} className="flex-1 min-w-0" />
-      <TimePicker value={t || "10:00"} onChange={(nt) => onChange(`${d || ymd(new Date())}T${nt}`)} className="w-36" />
+      <TimePicker value={t || "10:00"} onChange={(nt) => onChange(`${d || ymd(new Date())}T${nt}`)} className="w-32 sm:w-36 shrink-0" />
     </div>
   );
 }

@@ -289,6 +289,28 @@ export async function deleteNote(rawId: string, portal: string) {
   }
 }
 
+// Brings a note back from the trash.
+export async function restoreNote(rawId: string, portal: string) {
+  try {
+    await connectDB();
+    const validated = NoteIdSchema.safeParse(rawId);
+    if (!validated.success || !/^[0-9a-fA-F]{24}$/.test(validated.data)) {
+      return { success: false as const, error: "Invalid note ID" };
+    }
+    const updated = await Note.findOneAndUpdate({ _id: validated.data, portal }, { isTrashed: false }, { new: true });
+    if (!updated) {
+      return { success: false as const, error: "Note not found" };
+    }
+    return { success: true as const };
+  } catch (error) {
+    console.error("restoreNote failed:", error);
+    return {
+      success: false as const,
+      error: error instanceof Error ? error.message : "Failed to restore note",
+    };
+  }
+}
+
 export async function toggleNotePin(rawId: string, isPinned: boolean, portal: string) {
   try {
     await connectDB();

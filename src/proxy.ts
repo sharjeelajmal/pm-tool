@@ -27,9 +27,14 @@ export function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // Public client showcase pages (/showcase/:token) are open to everyone, signed in or not.
+  if (pathname === "/showcase" || pathname.startsWith("/showcase/")) {
+    return NextResponse.next();
+  }
+
   const authToken = request.cookies.get("auth_token")?.value;
 
-  // Protect all routes except /login and static Next.js assets
+  // Protect all routes except /login, /showcase and static Next.js assets
   const isLoginPage = pathname.startsWith("/login");
 
   if (!authToken && !isLoginPage) {

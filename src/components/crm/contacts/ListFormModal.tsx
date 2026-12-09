@@ -62,7 +62,7 @@ export function ListFormModal({
       size="sm"
       footer={
         <>
-          <Button size="sm" onClick={onClose}>
+          <Button size="sm" onClick={onClose} className="max-sm:hidden">
             Cancel
           </Button>
           <Button size="sm" variant="primary" loading={saving} disabled={!name.trim()} onClick={() => save()}>
@@ -76,7 +76,7 @@ export function ListFormModal({
           <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. USA Magician Leads" maxLength={60} />
         </Field>
         <Field label="Color">
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 pointer-coarse:gap-2.5">
             {COLOR_NAMES.map((c) => (
               <button
                 key={c}
@@ -84,7 +84,7 @@ export function ListFormModal({
                 onClick={() => setColorName(c)}
                 aria-label={c}
                 className={cn(
-                  "w-7 h-7 rounded-full transition-transform cursor-pointer ring-offset-2 ring-offset-white dark:ring-offset-[#0F172A]",
+                  "w-7 h-7 pointer-coarse:w-9 pointer-coarse:h-9 rounded-full transition-transform cursor-pointer ring-offset-2 ring-offset-white dark:ring-offset-[#0F172A]",
                   color(c).dot,
                   colorName === c ? "ring-2 ring-slate-900 dark:ring-white scale-110" : "hover:scale-110"
                 )}

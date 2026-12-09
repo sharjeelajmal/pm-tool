@@ -1,267 +1,285 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
-import { motion } from "framer-motion";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
-  ArrowLeft,
   CalendarDays,
+  CalendarPlus,
   Contact,
+  FolderPlus,
   Kanban,
   LayoutDashboard,
   Plus,
   Settings,
   ShieldCheck,
-  Target,
+  UserPlus,
   type LucideIcon,
 } from "lucide-react";
-import { ThemeToggle } from "@/components/ThemeToggle";
+import { AppShell, useShell, type ShellAction } from "@/components/shell/AppShell";
+import { ChipTabs, MenuItem, MenuSection, SidebarItem, SidebarSection } from "@/components/shell/primitives";
+import type { WorkspaceSession } from "@/components/shell/useWorkspaceSession";
 import { useCrm } from "@/components/crm/CrmProvider";
 import { AccessModal } from "@/components/crm/AccessModal";
+import { CrmChromeProvider, useEmitCrmEvent, useRunCrmCommand, type CrmCommand } from "@/components/crm/CrmChrome";
+import { ContactFormModal } from "@/components/crm/contacts/ContactFormModal";
 import { ListFormModal } from "@/components/crm/contacts/ListFormModal";
 import { color } from "@/components/crm/theme";
-import { AnimatedNumber, Avatar, SPRING, cn } from "@/components/crm/ui";
+import { Avatar } from "@/components/crm/ui";
 
-interface NavItem {
+type SectionKey = "dashboard" | "contacts" | "opportunities" | "calendar" | "settings";
+
+interface Section {
+  key: SectionKey;
   href: string;
   label: string;
   short: string;
   icon: LucideIcon;
 }
 
-const NAV: NavItem[] = [
-  { href: "/crm", label: "Dashboard", short: "Home", icon: LayoutDashboard },
-  { href: "/crm/contacts", label: "Contacts", short: "Contacts", icon: Contact },
-  { href: "/crm/opportunities", label: "Opportunities", short: "Pipeline", icon: Kanban },
-  { href: "/crm/calendar", label: "Calendar", short: "Calendar", icon: CalendarDays },
-  { href: "/crm/settings", label: "Settings", short: "Settings", icon: Settings },
+const SECTIONS: Section[] = [
+  { key: "dashboard", href: "/crm", label: "Dashboard", short: "Dashboard", icon: LayoutDashboard },
+  { key: "contacts", href: "/crm/contacts", label: "Contacts", short: "Contacts", icon: Contact },
+  { key: "opportunities", href: "/crm/opportunities", label: "Opportunities", short: "Pipeline", icon: Kanban },
+  { key: "calendar", href: "/crm/calendar", label: "Calendar", short: "Calendar", icon: CalendarDays },
+  { key: "settings", href: "/crm/settings", label: "Settings", short: "Settings", icon: Settings },
 ];
 
-function isActive(pathname: string, href: string) {
-  return href === "/crm" ? pathname === "/crm" : pathname.startsWith(href);
+const ALL_LEADS_DOT = "bg-blue-500";
+
+function activeSection(pathname: string): SectionKey {
+  const match = SECTIONS.filter((s) => s.href !== "/crm").find((s) => pathname === s.href || pathname.startsWith(`${s.href}/`));
+  return match?.key || "dashboard";
 }
 
-// Soft animated shapes behind every Leads page.
-function BackgroundShapes() {
-  return (
-    <div aria-hidden className="pointer-events-none fixed inset-0 md:left-[76px] lg:left-64 overflow-hidden -z-0">
-      <div className="absolute inset-0 crm-dot-grid [mask-image:radial-gradient(ellipse_at_top,black_20%,transparent_70%)]" />
-      <div className="absolute -top-40 right-[8%] w-[38rem] h-[38rem] rounded-full bg-gradient-to-br from-blue-400/20 to-indigo-400/10 dark:from-blue-500/10 dark:to-indigo-500/5 blur-3xl crm-float" />
-      <div className="absolute top-1/3 -left-40 w-[30rem] h-[30rem] rounded-full bg-gradient-to-br from-violet-400/15 to-fuchsia-400/10 dark:from-violet-500/[0.07] dark:to-fuchsia-500/5 blur-3xl crm-float [animation-delay:-6s]" />
-      <div className="absolute -bottom-40 right-1/4 w-[26rem] h-[26rem] rounded-full bg-gradient-to-br from-emerald-300/15 to-cyan-300/10 dark:from-emerald-500/[0.06] dark:to-cyan-500/5 blur-3xl crm-float [animation-delay:-11s]" />
-    </div>
-  );
+// The shell's main button follows the page: each page registers what it opens (see CrmChrome).
+function primaryFor(pathname: string): { label: string; icon: LucideIcon; command: CrmCommand } {
+  if (pathname.startsWith("/crm/opportunities")) return { label: "New opportunity", icon: Plus, command: "new-opportunity" };
+  if (pathname.startsWith("/crm/calendar")) return { label: "New appointment", icon: CalendarPlus, command: "new-appointment" };
+  if (pathname.startsWith("/crm/contacts/")) return { label: "Book follow-up", icon: CalendarPlus, command: "book-follow-up" };
+  return { label: "New lead", icon: UserPlus, command: "new-lead" };
 }
 
-function ListsNav({ onNew }: { onNew: () => void }) {
+// Pages with their own full-height scroll areas (kanban columns, time grid) manage scrolling themselves.
+function scrollModeFor(pathname: string): "shell" | "content" {
+  return pathname.startsWith("/crm/opportunities") || pathname.startsWith("/crm/calendar") ? "content" : "shell";
+}
+
+/* ------------------------------------------------------------------ */
+/* Lead lists (desktop sidebar + mobile menu)                          */
+/* ------------------------------------------------------------------ */
+
+function useLeadListLinks() {
   const pathname = usePathname();
   const params = useSearchParams();
   const { lists, listTotals } = useCrm();
-  const onContacts = pathname === "/crm/contacts";
-  const current = onContacts ? params.get("list") || "all" : "";
-
+  const current = pathname === "/crm/contacts" ? params.get("list") || "all" : "";
   const items = [
-    { id: "all", href: "/crm/contacts", name: "All Leads", count: listTotals.total, dot: "bg-gradient-to-br from-blue-500 to-indigo-500" },
+    { id: "all", href: "/crm/contacts", name: "All leads", count: listTotals.total, dot: ALL_LEADS_DOT },
     ...lists.map((l) => ({ id: l.id, href: `/crm/contacts?list=${l.id}`, name: l.name, count: l.count, dot: color(l.color).dot })),
+    ...(listTotals.unlisted > 0 ? [{ id: "none", href: "/crm/contacts?list=none", name: "No list", count: listTotals.unlisted, dot: "bg-slate-300 dark:bg-slate-600" }] : []),
   ];
+  return { items, current, hasLists: lists.length > 0 };
+}
 
+function SidebarLists({ onNew }: { onNew: () => void }) {
+  const { items, current, hasLists } = useLeadListLinks();
   return (
-    <div className="flex flex-col gap-0.5 overflow-y-auto max-h-[34vh] pr-1">
-      {items.map((item, i) => {
-        const active = current === item.id;
-        return (
-          <motion.div key={item.id} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.04 * i }}>
-            <Link
-              href={item.href}
-              className={cn(
-                "relative flex items-center justify-between px-3 py-2 rounded-lg text-[13px] font-semibold transition-colors",
-                active ? "text-blue-700 dark:text-blue-300" : "text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-white/5"
-              )}
-            >
-              {active && (
-                <motion.span
-                  layoutId="crmListActive"
-                  transition={SPRING}
-                  className="absolute inset-0 rounded-lg bg-blue-50 dark:bg-blue-500/15 ring-1 ring-inset ring-blue-200/70 dark:ring-blue-500/20"
-                />
-              )}
-              <span className="relative flex items-center gap-2.5 min-w-0">
-                <span className={cn("w-2 h-2 rounded-full shrink-0 transition-transform", item.dot, active && "scale-125")} />
-                <span className="truncate">{item.name}</span>
-              </span>
-              <span className="relative text-[10px] font-bold text-slate-400 tabular-nums">
-                <AnimatedNumber value={item.count} />
-              </span>
-            </Link>
-          </motion.div>
-        );
-      })}
-      {lists.length === 0 && (
-        <button type="button" onClick={onNew} className="text-left px-3 py-2 text-xs text-slate-400 hover:text-blue-600 cursor-pointer">
+    <SidebarSection
+      title="Lead lists"
+      action={
+        <button
+          type="button"
+          onClick={onNew}
+          title="New list"
+          aria-label="New list"
+          className="w-6 h-6 -mr-1.5 rounded-md flex items-center justify-center text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-white/10 transition-[transform,color] hover:rotate-90 cursor-pointer"
+        >
+          <Plus className="w-3.5 h-3.5" />
+        </button>
+      }
+    >
+      {items.map((item) => (
+        <SidebarItem key={item.id} href={item.href} label={item.name} dotClassName={item.dot} count={item.count} active={current === item.id} group="crm-lists" />
+      ))}
+      {!hasLists && (
+        <button type="button" onClick={onNew} className="text-left px-3 h-8 text-xs font-semibold text-slate-400 hover:text-blue-600 cursor-pointer">
           + Create your first list
         </button>
       )}
-    </div>
+    </SidebarSection>
   );
 }
 
-export function CrmShell({ children }: { children: React.ReactNode }) {
+function MenuLists({ onNew }: { onNew: () => void }) {
+  const { closeMenu } = useShell();
+  const { items, current } = useLeadListLinks();
+  return (
+    <MenuSection title="Lead lists">
+      {items.map((item) => (
+        <MenuItem key={item.id} href={item.href} label={item.name} dotClassName={item.dot} count={item.count} active={current === item.id} onClick={closeMenu} />
+      ))}
+      <MenuItem
+        icon={FolderPlus}
+        label="New list"
+        description="Group leads by country, niche or source"
+        onClick={() => {
+          closeMenu();
+          onNew();
+        }}
+      />
+    </MenuSection>
+  );
+}
+
+function CrmMenu({ section, onNewList, onTeam }: { section: SectionKey; onNewList: () => void; onTeam: () => void }) {
+  const { closeMenu } = useShell();
+  const { me, members } = useCrm();
+  const team = members.filter((m) => !m.isAdmin).length;
+  return (
+    <>
+      <MenuSection title="Leads">
+        {SECTIONS.map((s) => (
+          <MenuItem key={s.key} href={s.href} label={s.label} icon={s.icon} active={s.key === section} onClick={closeMenu} />
+        ))}
+      </MenuSection>
+      <React.Suspense fallback={null}>
+        <MenuLists onNew={onNewList} />
+      </React.Suspense>
+      {me.isAdmin && (
+        <MenuSection title="Admin">
+          <MenuItem
+            icon={ShieldCheck}
+            label="Team access"
+            description={team ? `${team} team member${team === 1 ? "" : "s"} can open Leads` : "Only you can open Leads"}
+            onClick={() => {
+              closeMenu();
+              onTeam();
+            }}
+          />
+        </MenuSection>
+      )}
+    </>
+  );
+}
+
+function TeamAccessButton({ onClick }: { onClick: () => void }) {
+  const { members } = useCrm();
+  const team = members.filter((m) => !m.isAdmin);
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title="Choose who can access the Leads module"
+      className="group flex items-center gap-2.5 h-10 px-2.5 rounded-xl text-[13px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-white/[0.05] transition-colors cursor-pointer"
+    >
+      <span className="w-7 h-7 rounded-lg bg-slate-100 text-slate-500 dark:bg-white/[0.06] dark:text-slate-400 flex items-center justify-center transition-colors group-hover:bg-white group-hover:text-slate-800 group-hover:shadow-sm dark:group-hover:bg-white/[0.1] dark:group-hover:text-white">
+        <ShieldCheck className="w-4 h-4" />
+      </span>
+      <span className="flex-1 text-left truncate">Team access</span>
+      {team.length > 0 && (
+        <span className="flex -space-x-1.5">
+          {team.slice(0, 3).map((m) => (
+            <Avatar key={m.username} name={m.username} size="xs" />
+          ))}
+        </span>
+      )}
+    </button>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Shell                                                               */
+/* ------------------------------------------------------------------ */
+
+function CrmShellInner({ children, session, fabHidden }: { children: React.ReactNode; session?: WorkspaceSession | null; fabHidden: boolean }) {
   const pathname = usePathname();
+  const router = useRouter();
   const { me, setAccessOpen } = useCrm();
+  const runCommand = useRunCrmCommand();
+  const emit = useEmitCrmEvent();
   const [newListOpen, setNewListOpen] = React.useState(false);
+  const [newLeadOpen, setNewLeadOpen] = React.useState(false);
+
+  const section = activeSection(pathname);
+  const primary = primaryFor(pathname);
+  const isContactDetail = pathname.startsWith("/crm/contacts/");
   // Animate between modules, but not between a lead list and the next (same page).
-  const pageKey = pathname.startsWith("/crm/contacts/") ? "contact-detail" : pathname;
+  const pageKey = isContactDetail ? "contact-detail" : pathname;
+
+  React.useEffect(() => {
+    SECTIONS.forEach((s) => router.prefetch(s.href));
+  }, [router]);
+
+  const primaryAction: ShellAction = {
+    label: primary.label,
+    icon: primary.icon,
+    onClick: () => {
+      // Pages open their own form (with their context); elsewhere "New lead" falls back to the shell's form.
+      if (!runCommand(primary.command) && primary.command === "new-lead") setNewLeadOpen(true);
+    },
+  };
+
+  const openNewList = React.useCallback(() => setNewListOpen(true), []);
+  const openTeam = React.useCallback(() => setAccessOpen(true), [setAccessOpen]);
+
+  const sidebar = (
+    <>
+      <SidebarSection title="Leads">
+        {SECTIONS.map((s) => (
+          <SidebarItem key={s.key} href={s.href} label={s.label} icon={s.icon} active={s.key === section} group="crm-sections" />
+        ))}
+      </SidebarSection>
+      <React.Suspense fallback={null}>
+        <SidebarLists onNew={openNewList} />
+      </React.Suspense>
+    </>
+  );
+
+  const subnav = (
+    <ChipTabs<SectionKey>
+      items={SECTIONS.map((s) => ({ value: s.key, label: s.short, icon: s.icon }))}
+      value={section}
+      onChange={(key) => {
+        const target = SECTIONS.find((s) => s.key === key);
+        if (target && target.key !== section) router.push(target.href);
+      }}
+      className="-mx-4 px-4"
+    />
+  );
 
   return (
-    <div className="relative h-dvh bg-[#F6F8FC] dark:bg-[#0B1120] text-slate-900 dark:text-slate-100 flex overflow-hidden font-sans">
-      <BackgroundShapes />
-
-      {/* Desktop sidebar */}
-      <aside className="relative hidden md:flex w-[76px] lg:w-64 shrink-0 flex-col justify-between border-r border-slate-200/60 dark:border-white/[0.07] bg-white/70 dark:bg-[#0F172A]/70 backdrop-blur-xl z-20">
-        <div className="flex flex-col min-h-0">
-          <div className="p-4 lg:p-6 pb-5 flex items-center justify-center lg:justify-start gap-3">
-            <motion.div
-              whileHover={{ rotate: 90, scale: 1.05 }}
-              transition={SPRING}
-              className="relative w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-500 via-indigo-500 to-violet-500 flex items-center justify-center shadow-[0_10px_24px_-8px_rgba(79,70,229,0.75)]"
-            >
-              <Target className="w-5 h-5 text-white" />
-              <span className="absolute -right-0.5 -top-0.5 w-3 h-3 rounded-full bg-emerald-400 ring-2 ring-white dark:ring-[#0F172A]" />
-            </motion.div>
-            <div className="hidden lg:flex flex-col min-w-0">
-              <span className="font-extrabold text-lg tracking-tight leading-none">Leads CRM</span>
-              <span className="text-[10px] text-slate-400 font-semibold mt-1">Business Workspace</span>
-            </div>
-          </div>
-
-          <nav className="px-3 lg:px-4 flex flex-col gap-1">
-            {NAV.map((item) => {
-              const active = isActive(pathname, item.href);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  title={item.label}
-                  className={cn(
-                    "relative flex items-center justify-center lg:justify-start gap-3 px-0 lg:px-4 py-3 lg:py-2.5 rounded-xl text-sm font-bold transition-colors group",
-                    active ? "text-white" : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-slate-100/70 dark:hover:bg-white/[0.04]"
-                  )}
-                >
-                  {active && (
-                    <motion.div
-                      layoutId="crmNavActive"
-                      className="absolute inset-0 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 shadow-[0_10px_24px_-10px_rgba(37,99,235,0.85)]"
-                      transition={SPRING}
-                    />
-                  )}
-                  <item.icon className={cn("relative w-4 h-4 transition-transform duration-300", active ? "scale-110" : "group-hover:scale-110 group-hover:-rotate-6")} />
-                  <span className="relative hidden lg:inline">{item.label}</span>
-                </Link>
-              );
-            })}
-          </nav>
-
-          <div className="my-5 border-t border-slate-200/60 dark:border-white/[0.07] mx-4" />
-
-          <div className="px-4 hidden lg:flex flex-col min-h-0">
-            <div className="flex items-center justify-between px-2 mb-2">
-              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-widest">Lead Lists</span>
-              <motion.button
-                whileHover={{ rotate: 90 }}
-                whileTap={{ scale: 0.85 }}
-                type="button"
-                onClick={() => setNewListOpen(true)}
-                className="text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-white/10 p-1 rounded-md cursor-pointer"
-                title="New list"
-              >
-                <Plus className="w-3.5 h-3.5" />
-              </motion.button>
-            </div>
-            <React.Suspense fallback={null}>
-              <ListsNav onNew={() => setNewListOpen(true)} />
-            </React.Suspense>
-          </div>
-        </div>
-
-        <div className="p-3 lg:p-4 flex flex-col gap-2">
-          {me.isAdmin && (
-            <button
-              type="button"
-              title="Team access"
-              onClick={() => setAccessOpen(true)}
-              className="group flex items-center justify-center lg:justify-start gap-2 px-3 py-2.5 lg:py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5 cursor-pointer transition-colors"
-            >
-              <ShieldCheck className="w-4 h-4 text-blue-600 transition-transform group-hover:scale-110" />
-              <span className="hidden lg:inline">Team access</span>
-            </button>
-          )}
-          <Link href="/" title="Back to Workspace" className="group flex items-center justify-center lg:justify-start gap-2 px-3 py-2.5 lg:py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5 transition-colors">
-            <ArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" />
-            <span className="hidden lg:inline">Back to Workspace</span>
-          </Link>
-          <div className="flex flex-col lg:flex-row items-center gap-2 lg:gap-3 p-2 lg:p-2.5 rounded-2xl bg-gradient-to-br from-slate-50 to-slate-100/60 dark:from-white/[0.04] dark:to-white/[0.02] border border-slate-200/60 dark:border-white/[0.06]">
-            <Avatar name={me.username} size="md" title={me.username} />
-            <div className="hidden lg:block flex-1 min-w-0">
-              <div className="text-xs font-bold truncate">{me.username}</div>
-              <div className="text-[10px] text-slate-500 truncate">{me.isAdmin ? "Admin" : me.scope === "all" ? "Member · all data" : "Member · assigned only"}</div>
-            </div>
-            <ThemeToggle />
-          </div>
-        </div>
-      </aside>
-
-      {/* Main column */}
-      <div className="relative flex-1 min-w-0 flex flex-col h-full z-10">
-        <div className="md:hidden flex items-center justify-between gap-3 px-4 h-14 border-b border-slate-200/60 dark:border-white/10 bg-white/80 dark:bg-[#0F172A]/80 backdrop-blur-xl shrink-0">
-          <Link href="/" className="flex items-center gap-2 text-xs font-bold text-slate-500">
-            <ArrowLeft className="w-4 h-4" />
-            Workspace
-          </Link>
-          <span className="flex items-center gap-2 font-extrabold text-sm">
-            <span className="w-6 h-6 rounded-lg bg-gradient-to-br from-blue-500 to-violet-500 flex items-center justify-center">
-              <Target className="w-3.5 h-3.5 text-white" />
-            </span>
-            Leads CRM
-          </span>
-          <ThemeToggle />
-        </div>
-
-        <main className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden pb-24 md:pb-0">
-          <motion.div
-            key={pageKey}
-            initial={{ opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0, transitionEnd: { transform: "none" } }}
-            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-            className="min-h-full"
-          >
-            {children}
-          </motion.div>
-        </main>
-
-        {/* Mobile tab bar */}
-        <nav className="md:hidden fixed bottom-3 inset-x-3 z-40 grid grid-cols-5 rounded-2xl border border-slate-200/70 dark:border-white/10 bg-white/90 dark:bg-[#0F172A]/90 backdrop-blur-xl shadow-[0_16px_40px_-16px_rgba(15,23,42,0.4)] p-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))]">
-          {NAV.map((item) => {
-            const active = isActive(pathname, item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={cn("relative flex flex-col items-center justify-center gap-0.5 py-2 rounded-xl text-[10px] font-bold transition-colors", active ? "text-white" : "text-slate-400")}
-              >
-                {active && (
-                  <motion.span layoutId="crmTabActive" transition={SPRING} className="absolute inset-0 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 shadow-[0_8px_18px_-8px_rgba(37,99,235,0.9)]" />
-                )}
-                <item.icon className="relative w-5 h-5" />
-                <span className="relative">{item.short}</span>
-              </Link>
-            );
-          })}
-        </nav>
-      </div>
+    <>
+      <AppShell
+        module="crm"
+        title="Leads"
+        session={session}
+        primaryAction={primaryAction}
+        hideFab={fabHidden}
+        sidebar={sidebar}
+        sidebarFooter={me.isAdmin ? <TeamAccessButton onClick={openTeam} /> : undefined}
+        menu={<CrmMenu section={section} onNewList={openNewList} onTeam={openTeam} />}
+        // The lead page has its own sticky back bar on phones, so the section switcher would only eat height.
+        subnav={isContactDetail ? undefined : subnav}
+        scroll={scrollModeFor(pathname)}
+        pageKey={pageKey}
+      >
+        {children}
+      </AppShell>
 
       {me.isAdmin && <AccessModal />}
-      <ListFormModal open={newListOpen} onClose={() => setNewListOpen(false)} />
-    </div>
+      <ListFormModal open={newListOpen} onClose={() => setNewListOpen(false)} onSaved={(list) => router.push(`/crm/contacts?list=${list.id}`)} />
+      <ContactFormModal open={newLeadOpen} onClose={() => setNewLeadOpen(false)} onCreated={() => emit("contact-created")} />
+    </>
+  );
+}
+
+export function CrmShell({ children, session }: { children: React.ReactNode; session?: WorkspaceSession | null }) {
+  const [fabHidden, setFabHidden] = React.useState(false);
+  return (
+    <CrmChromeProvider onFabHiddenChange={setFabHidden}>
+      <CrmShellInner session={session} fabHidden={fabHidden}>
+        {children}
+      </CrmShellInner>
+    </CrmChromeProvider>
   );
 }

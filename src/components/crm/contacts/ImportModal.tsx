@@ -223,7 +223,7 @@ export function ImportModal({
             }}
             onClick={() => fileRef.current?.click()}
             className={cn(
-              "flex flex-col items-center justify-center text-center gap-3 rounded-2xl border-2 border-dashed px-6 py-12 cursor-pointer transition-colors",
+              "flex flex-col items-center justify-center text-center gap-3 rounded-2xl border-2 border-dashed px-5 sm:px-6 py-10 sm:py-12 cursor-pointer transition-colors active:bg-slate-50 dark:active:bg-white/5",
               dragging
                 ? "border-blue-500 bg-blue-50/60 dark:bg-blue-500/10"
                 : "border-slate-200 dark:border-white/10 hover:border-blue-400 hover:bg-slate-50 dark:hover:bg-white/5"
@@ -233,7 +233,10 @@ export function ImportModal({
               <Upload className="w-6 h-6 text-blue-600" />
             </div>
             <div>
-              <div className="text-sm font-bold text-slate-800 dark:text-white">Drop your CSV here, or click to browse</div>
+              <div className="text-sm font-bold text-slate-800 dark:text-white">
+                <span className="pointer-coarse:hidden">Drop your CSV here, or click to browse</span>
+                <span className="hidden pointer-coarse:inline">Tap to choose a CSV file</span>
+              </div>
               <div className="text-xs text-slate-500 mt-1">Columns are matched automatically, you can adjust them on the next step.</div>
             </div>
             <input
@@ -248,7 +251,7 @@ export function ImportModal({
               }}
             />
           </div>
-          <button type="button" onClick={downloadTemplate} className="self-start inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 hover:underline cursor-pointer">
+          <button type="button" onClick={downloadTemplate} className="self-start inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 hover:underline cursor-pointer pointer-coarse:py-2">
             <Download className="w-3.5 h-3.5" />
             Download a sample template
           </button>
@@ -315,7 +318,7 @@ export function ImportModal({
                   type="button"
                   onClick={() => setDuplicateMode(value)}
                   className={cn(
-                    "text-left rounded-xl border px-3 py-2.5 transition-colors cursor-pointer",
+                    "text-left rounded-xl border px-3 py-2.5 pointer-coarse:py-3 transition-colors cursor-pointer",
                     duplicateMode === value
                       ? "border-blue-500 bg-blue-50/60 dark:bg-blue-500/10 ring-1 ring-blue-500"
                       : "border-slate-200 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/5"

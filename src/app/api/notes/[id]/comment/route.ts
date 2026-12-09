@@ -300,7 +300,9 @@ export async function PATCH(
           "comments.$[].readBy": username,
           "comments.$[].deliveredTo": username,
         }
-      }
+      },
+      // Read receipts are not an edit: don't bump the note's "last edited" time.
+      { timestamps: false }
     );
 
     await Promise.all([

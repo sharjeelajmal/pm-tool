@@ -108,11 +108,12 @@ export function ContactFormModal({
       size="lg"
       footer={
         <>
-          <Button size="sm" onClick={onClose}>
+          <Button size="sm" onClick={onClose} className="max-sm:hidden">
             Cancel
           </Button>
-          <Button size="sm" variant="soft" disabled={!canSave} loading={saving} onClick={() => save(true)} className="hidden sm:inline-flex">
-            Save & add another
+          <Button size="sm" variant="soft" disabled={!canSave} loading={saving} onClick={() => save(true)}>
+            <span className="sm:hidden">Save & new</span>
+            <span className="hidden sm:inline">Save & add another</span>
           </Button>
           <Button size="sm" variant="primary" disabled={!canSave} loading={saving} onClick={() => save(false)}>
             Save lead

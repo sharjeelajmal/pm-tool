@@ -4,13 +4,17 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
   CalendarDays,
+  CalendarRange,
   ChevronLeft,
   ChevronRight,
   CircleCheck,
   CircleX,
+  LayoutGrid,
   Link2,
+  List as ListIcon,
   Plus,
   RefreshCw,
+  SlidersHorizontal,
   Unlink,
   UsersRound,
 } from "lucide-react";
@@ -25,10 +29,28 @@ import {
 } from "@/lib/crm/types";
 import { useCrm } from "@/components/crm/CrmProvider";
 import { PageHeader } from "@/components/crm/PageHeader";
-import { formatTime } from "@/components/crm/common";
+import { RadioList, SheetSection, formatTime } from "@/components/crm/common";
+import { useCrmCommand } from "@/components/crm/CrmChrome";
 import { APPOINTMENT_STATUS_COLOR, color, userColor } from "@/components/crm/theme";
 import { AnimatePresence, motion } from "framer-motion";
-import { Avatar, Badge, Button, Card, Dropdown, EmptyState, Menu, Popover, Segmented, Spinner, cn, useFeedback } from "@/components/crm/ui";
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  Checkbox,
+  Dropdown,
+  EmptyState,
+  Menu,
+  Modal,
+  Popover,
+  Segmented,
+  Spinner,
+  cn,
+  useFeedback,
+  useIsPhone,
+  useMediaQuery,
+} from "@/components/crm/ui";
 import { AppointmentModal } from "@/components/crm/calendar/AppointmentModal";
 
 type View = "month" | "week" | "day" | "list";
@@ -103,6 +125,9 @@ export function CalendarView() {
   const router = useRouter();
   const { members, me } = useCrm();
   const { toast, confirm } = useFeedback();
+  const isPhone = useIsPhone();
+  // Dragging events to reschedule needs a mouse; touch users open the appointment and change the time.
+  const canDrag = useMediaQuery("(pointer: fine)");
   const [view, setView] = React.useState<View>("week");
   const [navDir, setNavDir] = React.useState(1);
   const [cursor, setCursor] = React.useState(() => startOfDay(new Date()));
@@ -113,6 +138,7 @@ export function CalendarView() {
   const [google, setGoogle] = React.useState<CrmGoogleStatus | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [modal, setModal] = React.useState<{ open: boolean; appt: CrmAppointmentDTO | null; start?: Date | null }>({ open: false, appt: null });
+  const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [now, setNow] = React.useState(() => new Date());
   const scrollRef = React.useRef<HTMLDivElement>(null);
   const dragRef = React.useRef<{ id: string; offsetMin: number } | null>(null);
@@ -132,7 +158,8 @@ export function CalendarView() {
   }, []);
 
   React.useEffect(() => {
-    if (window.innerWidth < 768) setView("day");
+    // Phones open on the agenda (a 7-column grid is unreadable at 360px); bigger screens on the week.
+    if (window.innerWidth < 640) setView("list");
     const t = setInterval(() => setNow(new Date()), 60000);
     return () => clearInterval(t);
   }, []);
@@ -184,16 +211,40 @@ export function CalendarView() {
     load();
   }, [load]);
 
-
   const visible = appointments.filter(
     (a) => !hiddenUsers.has(a.assignedTo || "") && (!statusFilter || a.status === statusFilter)
   );
+
+  // New appointments default to the day being looked at (or let the form pick "now" for today).
+  const newAppointment = (start?: Date | null) => {
+    let at = start;
+    if (at === undefined) {
+      at = null;
+      if (!sameDay(cursor, new Date())) {
+        at = new Date(cursor);
+        at.setHours(10, 0, 0, 0);
+      }
+    }
+    setModal({ open: true, appt: null, start: at });
+  };
+  useCrmCommand("new-appointment", () => newAppointment());
 
   const shift = (dir: number) => {
     setNavDir(dir);
     if (view === "day") setCursor((c) => addDays(c, dir));
     else if (view === "week") setCursor((c) => addDays(c, dir * 7));
     else setCursor((c) => new Date(c.getFullYear(), c.getMonth() + dir, 1));
+  };
+
+  const goToday = () => {
+    const today = startOfDay(new Date());
+    setNavDir(today < cursor ? -1 : 1);
+    setCursor(today);
+  };
+
+  const changeView = (v: View) => {
+    setNavDir(1);
+    setView(v);
   };
 
   const upsert = (appt: CrmAppointmentDTO) =>
@@ -246,6 +297,23 @@ export function CalendarView() {
       return next;
     });
 
+  const shownUsers = members.length - [...hiddenUsers].filter((u) => members.some((m) => m.username === u)).length;
+  const filterCount = (hiddenUsers.size ? 1 : 0) + (statusFilter ? 1 : 0);
+  const title = rangeTitle(view, cursor, days);
+  const shortTitle =
+    view === "day"
+      ? cursor.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })
+      : view === "week"
+      ? title.replace(/,? \d{4}$/, "")
+      : cursor.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+  const viewOptions = [
+    { value: "list" as View, label: "Agenda", icon: ListIcon },
+    { value: "day" as View, label: "Day", icon: CalendarDays },
+    ...(isPhone ? [] : [{ value: "week" as View, label: "Week", icon: CalendarRange }]),
+    { value: "month" as View, label: "Month", icon: LayoutGrid },
+  ];
+  const isTimeGrid = view === "week" || view === "day";
+
   const googleControl = !google ? null : !google.configured ? (
     me.isAdmin ? (
       <Button size="sm" icon={Link2} onClick={() => router.push("/crm/settings?tab=integrations")}>
@@ -277,16 +345,20 @@ export function CalendarView() {
     />
   );
 
+  const navButton = "w-10 h-10 lg:w-8 lg:h-8 rounded-xl lg:rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100 active:bg-slate-100 dark:hover:bg-white/10 dark:active:bg-white/10 cursor-pointer transition-colors";
+
   return (
-    <div className="flex flex-col min-h-full pb-6">
+    <div className="flex-1 min-h-0 flex flex-col">
+      {/* Desktop header */}
       <PageHeader
+        className="hidden lg:flex shrink-0"
         icon={CalendarDays}
         title="Calendar"
         subtitle="Follow-ups and meetings with your leads"
         actions={
           <>
             {googleControl}
-            <Button size="sm" variant="primary" icon={Plus} onClick={() => setModal({ open: true, appt: null, start: null })}>
+            <Button size="sm" variant="primary" icon={Plus} onClick={() => newAppointment(null)}>
               New appointment
             </Button>
           </>
@@ -294,38 +366,39 @@ export function CalendarView() {
       >
         <div className="flex flex-col xl:flex-row xl:items-center gap-3">
           <div className="flex items-center gap-2 flex-wrap">
-            <Button size="sm" onClick={() => setCursor(startOfDay(new Date()))}>
+            <Button size="sm" onClick={goToday}>
               Today
             </Button>
             <div className="flex">
-              <button type="button" onClick={() => shift(-1)} className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer" aria-label="Previous">
+              <button type="button" onClick={() => shift(-1)} className={navButton} aria-label="Previous">
                 <ChevronLeft className="w-4 h-4" />
               </button>
-              <button type="button" onClick={() => shift(1)} className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer" aria-label="Next">
+              <button type="button" onClick={() => shift(1)} className={navButton} aria-label="Next">
                 <ChevronRight className="w-4 h-4" />
               </button>
             </div>
             <AnimatePresence mode="popLayout" initial={false}>
               <motion.h2
-                key={rangeTitle(view, cursor, days)}
+                key={title}
                 initial={{ opacity: 0, y: navDir * 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: navDir * -10 }}
                 transition={{ duration: 0.22 }}
-                className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white"
+                className="text-lg font-extrabold text-slate-900 dark:text-white"
               >
-                {rangeTitle(view, cursor, days)}
+                {title}
               </motion.h2>
             </AnimatePresence>
             {loading && <Spinner className="w-4 h-4" />}
-            <span className="hidden lg:inline text-[11px] font-mono text-slate-400 ml-2">All times in {tz}</span>
+            <span className="text-[11px] font-mono text-slate-400 ml-2">All times in {tz}</span>
           </div>
           <div className="flex flex-wrap items-center gap-2 xl:ml-auto">
             <Popover
               width={240}
+              title="Show calendars"
               trigger={(props) => (
                 <Button {...props} size="sm" icon={UsersRound}>
-                  {hiddenUsers.size ? `${members.length - [...hiddenUsers].filter((u) => members.some((m) => m.username === u)).length} of ${members.length} users` : "All users"}
+                  {hiddenUsers.size ? `${shownUsers} of ${members.length} users` : "All users"}
                 </Button>
               )}
             >
@@ -354,10 +427,7 @@ export function CalendarView() {
             <Segmented
               size="sm"
               value={view}
-              onChange={(v) => {
-                setNavDir(1);
-                setView(v);
-              }}
+              onChange={changeView}
               options={[
                 { value: "month", label: "Month" },
                 { value: "week", label: "Week" },
@@ -388,110 +458,270 @@ export function CalendarView() {
         </div>
       </PageHeader>
 
-      <div className="px-4 sm:px-6 lg:px-8 flex-1 min-h-0">
+      {/* Phones / tablets: compact toolbar */}
+      <div className="lg:hidden shrink-0 px-4 sm:px-6 pt-3 pb-3 flex flex-col gap-2.5">
+        <div className="flex items-center gap-1.5">
+          <div className="relative flex-1 min-w-0 h-10 overflow-hidden">
+            <AnimatePresence mode="popLayout" initial={false}>
+              <motion.h2
+                key={shortTitle}
+                initial={{ opacity: 0, y: navDir * 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: navDir * -12 }}
+                transition={{ duration: 0.22 }}
+                className="absolute inset-0 flex items-center gap-2 text-[19px] font-extrabold tracking-tight text-slate-900 dark:text-white"
+              >
+                <span className="truncate">{shortTitle}</span>
+                {loading && <Spinner className="w-4 h-4 shrink-0" />}
+              </motion.h2>
+            </AnimatePresence>
+          </div>
+          <button
+            type="button"
+            onClick={goToday}
+            className="h-10 px-3 rounded-xl text-[13px] font-bold text-slate-700 dark:text-slate-200 ring-1 ring-slate-200/80 dark:ring-white/10 bg-white/80 dark:bg-white/[0.04] active:scale-95 transition-transform cursor-pointer"
+          >
+            Today
+          </button>
+          <button type="button" onClick={() => shift(-1)} className={navButton} aria-label="Previous">
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+          <button type="button" onClick={() => shift(1)} className={navButton} aria-label="Next">
+            <ChevronRight className="w-5 h-5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setFiltersOpen(true)}
+            aria-label="Calendar filters"
+            className="relative w-10 h-10 shrink-0 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-300 ring-1 ring-slate-200/80 dark:ring-white/10 bg-white/80 dark:bg-white/[0.04] active:scale-95 transition-transform cursor-pointer"
+          >
+            <SlidersHorizontal className="w-4 h-4" />
+            {filterCount > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-blue-600 text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-[var(--app-bg)]">
+                {filterCount}
+              </span>
+            )}
+          </button>
+        </div>
+        <Segmented value={view} onChange={changeView} options={viewOptions} className="w-full [&>button]:flex-1 [&>button]:justify-center" />
+      </div>
+
+      <div className="relative flex-1 min-h-0 flex flex-col">
         <AnimatePresence mode="wait" initial={false} custom={navDir}>
-        <motion.div
-          key={`${view}-${fromIso}`}
-          initial={{ opacity: 0, x: navDir * 36 }}
-          animate={{ opacity: 1, x: 0, transitionEnd: { transform: "none" } }}
-          exit={{ opacity: 0, x: navDir * -36 }}
-          transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-        >
-        {view === "month" && (
-          <MonthGrid
-            days={days}
-            cursor={cursor}
-            appointments={visible}
-            busy={busy}
-            members={members}
-            onOpen={(appt) => setModal({ open: true, appt })}
-            onDay={(day) => {
-              setCursor(day);
-              setView("day");
-            }}
-            onCreate={(day) => {
-              const start = new Date(day);
-              start.setHours(10, 0, 0, 0);
-              setModal({ open: true, appt: null, start });
-            }}
-          />
-        )}
-        {(view === "week" || view === "day") && (
-          <Card className="overflow-hidden">
-            <div
-              ref={(el) => {
-                scrollRef.current = el;
-                // Open each freshly mounted time grid around business hours.
-                if (el && !el.dataset.init) {
-                  el.dataset.init = "1";
-                  el.scrollTop = HOUR_PX * 7.5;
-                }
-              }}
-              className="overflow-auto max-h-[calc(100dvh-300px)] min-h-[420px]"
-            >
-              <div style={{ minWidth: view === "week" ? 64 + 7 * 100 : undefined }}>
-                {/* Day headers */}
-                <div className="sticky top-0 z-20 flex bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur border-b border-slate-200 dark:border-white/10">
-                  <div className="w-16 shrink-0" />
-                  {days.map((day) => {
-                    const today = sameDay(day, now);
-                    const allDay = busy.filter((b) => b.allDay && sameDay(new Date(b.start), day));
-                    return (
-                      <div key={day.toISOString()} className="flex-1 min-w-[100px] border-l border-slate-100 dark:border-white/5 py-2 px-1 text-center">
-                        <button type="button" onClick={() => { setCursor(day); setView("day"); }} className="cursor-pointer">
-                          <div className={cn("text-[11px] font-bold uppercase", today ? "text-blue-600" : "text-slate-500")}>{WEEKDAYS[day.getDay()]}</div>
-                          <div className={cn("mx-auto mt-0.5 w-8 h-8 rounded-full flex items-center justify-center text-lg font-extrabold", today ? "bg-blue-600 text-white" : "text-slate-800 dark:text-white")}>
-                            {day.getDate()}
+          <motion.div
+            key={`${view}-${fromIso}`}
+            initial={{ opacity: 0, x: navDir * 36 }}
+            animate={{ opacity: 1, x: 0, transitionEnd: { transform: "none" } }}
+            exit={{ opacity: 0, x: navDir * -36 }}
+            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+            className={cn(
+              "flex-1 min-h-0 px-4 sm:px-6 lg:px-8",
+              isTimeGrid ? "flex flex-col pb-[calc(var(--app-bottom-space)+4px)] lg:pb-6" : "overflow-y-auto overflow-x-hidden overscroll-contain pb-tabbar lg:pb-8"
+            )}
+          >
+            {view === "month" &&
+              (isPhone ? (
+                <div className="flex flex-col gap-3">
+                  <MonthGrid
+                    compact
+                    days={days}
+                    cursor={cursor}
+                    appointments={visible}
+                    busy={busy}
+                    members={members}
+                    onOpen={(appt) => setModal({ open: true, appt })}
+                    onDay={(day) => {
+                      if (day.getMonth() !== cursor.getMonth()) setNavDir(day < cursor ? -1 : 1);
+                      setCursor(day);
+                    }}
+                    onCreate={(day) => {
+                      const start = new Date(day);
+                      start.setHours(10, 0, 0, 0);
+                      setModal({ open: true, appt: null, start });
+                    }}
+                  />
+                  <DayAgenda
+                    day={cursor}
+                    appointments={visible.filter((a) => sameDay(new Date(a.start), cursor))}
+                    members={members}
+                    onOpen={(appt) => setModal({ open: true, appt })}
+                    onCreate={() => {
+                      const start = new Date(cursor);
+                      start.setHours(10, 0, 0, 0);
+                      setModal({ open: true, appt: null, start });
+                    }}
+                  />
+                </div>
+              ) : (
+                <MonthGrid
+                  days={days}
+                  cursor={cursor}
+                  appointments={visible}
+                  busy={busy}
+                  members={members}
+                  onOpen={(appt) => setModal({ open: true, appt })}
+                  onDay={(day) => {
+                    setCursor(day);
+                    setView("day");
+                  }}
+                  onCreate={(day) => {
+                    const start = new Date(day);
+                    start.setHours(10, 0, 0, 0);
+                    setModal({ open: true, appt: null, start });
+                  }}
+                />
+              ))}
+            {isTimeGrid && (
+              <Card className="flex-1 min-h-[320px] flex flex-col overflow-hidden">
+                <div
+                  ref={(el) => {
+                    scrollRef.current = el;
+                    // Open each freshly mounted time grid around business hours.
+                    if (el && !el.dataset.init) {
+                      el.dataset.init = "1";
+                      el.scrollTop = HOUR_PX * 7.5;
+                    }
+                  }}
+                  className="flex-1 min-h-0 overflow-auto overscroll-contain"
+                >
+                  <div style={{ minWidth: view === "week" ? 64 + 7 * 100 : undefined }}>
+                    {/* Day headers */}
+                    <div className="sticky top-0 z-20 flex bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur border-b border-slate-200 dark:border-white/10">
+                      <div className="w-12 sm:w-16 shrink-0" />
+                      {days.map((day) => {
+                        const today = sameDay(day, now);
+                        const allDay = busy.filter((b) => b.allDay && sameDay(new Date(b.start), day));
+                        return (
+                          <div key={day.toISOString()} className="flex-1 min-w-[100px] border-l border-slate-100 dark:border-white/5 py-2 px-1 text-center">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCursor(day);
+                                setView("day");
+                              }}
+                              className="cursor-pointer"
+                            >
+                              <div className={cn("text-[11px] font-bold uppercase", today ? "text-blue-600" : "text-slate-500")}>{WEEKDAYS[day.getDay()]}</div>
+                              <div className={cn("mx-auto mt-0.5 w-8 h-8 rounded-full flex items-center justify-center text-lg font-extrabold", today ? "bg-blue-600 text-white" : "text-slate-800 dark:text-white")}>
+                                {day.getDate()}
+                              </div>
+                            </button>
+                            {allDay.map((b) => (
+                              <div key={b.id} className="mt-1 truncate rounded-md bg-slate-200/80 dark:bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300" title={b.title}>
+                                Busy · Google
+                              </div>
+                            ))}
                           </div>
-                        </button>
-                        {allDay.map((b) => (
-                          <div key={b.id} className="mt-1 truncate rounded-md bg-slate-200/80 dark:bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300" title={b.title}>
-                            Busy · Google
+                        );
+                      })}
+                    </div>
+                    {/* Grid */}
+                    <div className="flex relative">
+                      <div className="w-12 sm:w-16 shrink-0">
+                        {Array.from({ length: 24 }, (_, h) => (
+                          <div key={h} style={{ height: HOUR_PX }} className="relative">
+                            {h > 0 && (
+                              <span className="absolute -top-2 right-1.5 sm:right-2 text-[10px] font-semibold text-slate-400">
+                                {new Date(2000, 0, 1, h).toLocaleTimeString("en-US", { hour: "numeric" }).toLowerCase()}
+                              </span>
+                            )}
                           </div>
                         ))}
                       </div>
-                    );
-                  })}
-                </div>
-                {/* Grid */}
-                <div className="flex relative">
-                  <div className="w-16 shrink-0">
-                    {Array.from({ length: 24 }, (_, h) => (
-                      <div key={h} style={{ height: HOUR_PX }} className="relative">
-                        {h > 0 && (
-                          <span className="absolute -top-2 right-2 text-[10px] font-semibold text-slate-400">
-                            {new Date(2000, 0, 1, h).toLocaleTimeString("en-US", { hour: "numeric" }).toLowerCase()}
-                          </span>
-                        )}
-                      </div>
-                    ))}
+                      {days.map((day) => (
+                        <DayColumn
+                          key={day.toISOString()}
+                          day={day}
+                          now={now}
+                          appointments={visible.filter((a) => sameDay(new Date(a.start), day))}
+                          busy={busy.filter((b) => !b.allDay && sameDay(new Date(b.start), day))}
+                          members={members}
+                          canDrag={canDrag}
+                          onOpen={(appt) => setModal({ open: true, appt })}
+                          onCreate={(start) => setModal({ open: true, appt: null, start })}
+                          dragRef={dragRef}
+                          onDropAt={(id, start) => {
+                            const appt = appointments.find((a) => a.id === id);
+                            if (appt) reschedule(appt, start);
+                          }}
+                        />
+                      ))}
+                    </div>
                   </div>
-                  {days.map((day) => (
-                    <DayColumn
-                      key={day.toISOString()}
-                      day={day}
-                      now={now}
-                      appointments={visible.filter((a) => sameDay(new Date(a.start), day))}
-                      busy={busy.filter((b) => !b.allDay && sameDay(new Date(b.start), day))}
-                      members={members}
-                      onOpen={(appt) => setModal({ open: true, appt })}
-                      onCreate={(start) => setModal({ open: true, appt: null, start })}
-                      dragRef={dragRef}
-                      onDropAt={(id, start) => {
-                        const appt = appointments.find((a) => a.id === id);
-                        if (appt) reschedule(appt, start);
-                      }}
-                    />
-                  ))}
                 </div>
-              </div>
-            </div>
-          </Card>
-        )}
-        {view === "list" && <AgendaList appointments={visible} members={members} onOpen={(appt) => setModal({ open: true, appt })} />}
-        </motion.div>
+              </Card>
+            )}
+            {view === "list" && <AgendaList appointments={visible} members={members} onOpen={(appt) => setModal({ open: true, appt })} />}
+          </motion.div>
         </AnimatePresence>
       </div>
+
+      <Modal
+        open={filtersOpen}
+        onClose={() => setFiltersOpen(false)}
+        title="Calendar options"
+        description={`All times in ${tz}`}
+        icon={SlidersHorizontal}
+        size="sm"
+        footer={
+          <>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={filterCount === 0}
+              onClick={() => {
+                setHiddenUsers(new Set());
+                setStatusFilter("");
+              }}
+            >
+              Reset
+            </Button>
+            <Button size="sm" variant="primary" onClick={() => setFiltersOpen(false)}>
+              Done
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-5">
+          {members.length > 0 && (
+            <SheetSection label={`Calendars · ${shownUsers} of ${members.length}`}>
+              <div className="flex flex-col rounded-2xl ring-1 ring-slate-200/80 dark:ring-white/10 divide-y divide-slate-100 dark:divide-white/5 overflow-hidden">
+                {members.map((m) => {
+                  const shown = !hiddenUsers.has(m.username);
+                  return (
+                    <div
+                      key={m.username}
+                      onClick={() => toggleUser(m.username)}
+                      className="flex items-center gap-3 min-h-12 px-4 cursor-pointer active:bg-slate-50 dark:active:bg-white/5"
+                    >
+                      <Checkbox checked={shown} onChange={() => toggleUser(m.username)} label={`Show ${m.username}`} />
+                      <span className={cn("w-2.5 h-2.5 rounded-full shrink-0", color(userColor(m.username, members)).dot)} />
+                      <span className={cn("text-[15px] sm:text-sm font-semibold truncate", shown ? "text-slate-800 dark:text-slate-100" : "text-slate-400 line-through")}>{m.username}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </SheetSection>
+          )}
+          <SheetSection label="Status">
+            <RadioList
+              value={statusFilter || "all"}
+              onChange={(v) => setStatusFilter(v === "all" ? "" : (v as AppointmentStatus))}
+              options={[{ value: "all", label: "All statuses" }, ...APPOINTMENT_STATUSES.map((st) => ({ value: st as string, label: APPOINTMENT_STATUS_LABELS[st] }))]}
+            />
+          </SheetSection>
+          {googleControl && (
+            <SheetSection label="Google Calendar">
+              <div className="flex flex-wrap items-center gap-2 [&_button]:h-11 [&_button]:rounded-xl">{googleControl}</div>
+              {busy.length > 0 && (
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500">
+                  <span className="w-2.5 h-2.5 rounded-sm bg-slate-300 dark:bg-slate-600" /> Grey blocks are busy times from Google
+                </span>
+              )}
+            </SheetSection>
+          )}
+        </div>
+      </Modal>
 
       <AppointmentModal
         open={modal.open}
@@ -524,6 +754,7 @@ function DayColumn({
   appointments,
   busy,
   members,
+  canDrag = true,
   onOpen,
   onCreate,
   dragRef,
@@ -534,6 +765,7 @@ function DayColumn({
   appointments: CrmAppointmentDTO[];
   busy: GoogleBusyEvent[];
   members: { username: string }[];
+  canDrag?: boolean;
   onOpen: (appt: CrmAppointmentDTO) => void;
   onCreate: (start: Date) => void;
   dragRef: React.MutableRefObject<{ id: string; offsetMin: number } | null>;
@@ -612,7 +844,7 @@ function DayColumn({
           <div
             key={block.id}
             style={style}
-            draggable
+            draggable={canDrag}
             onDragStart={(e) => {
               const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
               dragRef.current = { id: appt.id, offsetMin: ((e.clientY - rect.top) / HOUR_PX) * 60 };
@@ -626,7 +858,7 @@ function DayColumn({
             }}
             title={`${appt.title}${appt.contact?.businessName ? ` · ${appt.contact.businessName}` : ""}`}
             className={cn(
-              "crm-pop absolute z-10 rounded-lg border-l-[3px] px-1.5 overflow-hidden cursor-pointer shadow-sm hover:shadow-lg hover:z-30 hover:-translate-y-px transition-[box-shadow,transform]",
+              "crm-pop absolute z-10 rounded-lg border-l-[3px] px-1.5 overflow-hidden cursor-pointer shadow-sm hover:shadow-lg hover:z-30 hover:-translate-y-px active:brightness-95 transition-[box-shadow,transform]",
               c.event,
               short ? "py-0.5 flex items-center gap-1" : "py-1",
               appt.status === "showed" && "pr-4",
@@ -669,6 +901,7 @@ function MonthGrid({
   onOpen,
   onDay,
   onCreate,
+  compact,
 }: {
   days: Date[];
   cursor: Date;
@@ -678,8 +911,64 @@ function MonthGrid({
   onOpen: (appt: CrmAppointmentDTO) => void;
   onDay: (day: Date) => void;
   onCreate: (day: Date) => void;
+  /** Phones: a dot calendar where tapping a day selects it (its agenda is shown below). */
+  compact?: boolean;
 }) {
   const today = new Date();
+  if (compact) {
+    return (
+      <Card className="p-2">
+        <div className="grid grid-cols-7 mb-0.5">
+          {WEEKDAYS.map((d) => (
+            <div key={d} className="py-1.5 text-center text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              {d.slice(0, 2)}
+            </div>
+          ))}
+        </div>
+        <div className="grid grid-cols-7 gap-y-0.5">
+          {days.map((day) => {
+            const items = appointments.filter((a) => sameDay(new Date(a.start), day));
+            const hasBusy = busy.some((b) => sameDay(new Date(b.start), day));
+            const inMonth = day.getMonth() === cursor.getMonth();
+            const isToday = sameDay(day, today);
+            const selected = sameDay(day, cursor);
+            return (
+              <button
+                key={day.toISOString()}
+                type="button"
+                onClick={() => onDay(day)}
+                aria-pressed={selected}
+                aria-label={`${day.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}${items.length ? `, ${items.length} appointment${items.length === 1 ? "" : "s"}` : ""}`}
+                className="h-12 flex flex-col items-center justify-center gap-1 rounded-xl cursor-pointer active:bg-slate-100 dark:active:bg-white/5"
+              >
+                <span
+                  className={cn(
+                    "relative w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold tabular-nums transition-colors",
+                    selected
+                      ? "text-white"
+                      : isToday
+                      ? "text-blue-600 dark:text-blue-400 ring-1 ring-inset ring-blue-200 dark:ring-blue-400/30"
+                      : inMonth
+                      ? "text-slate-800 dark:text-white"
+                      : "text-slate-300 dark:text-slate-600"
+                  )}
+                >
+                  {selected && <motion.span layoutId="cal-day-pill" transition={{ type: "spring", stiffness: 500, damping: 36 }} className="absolute inset-0 rounded-full bg-blue-600 shadow-sm" />}
+                  <span className="relative">{day.getDate()}</span>
+                </span>
+                <span className="flex items-center gap-0.5 h-1.5">
+                  {items.slice(0, 3).map((a) => (
+                    <span key={a.id} className={cn("w-1.5 h-1.5 rounded-full", color(userColor(a.assignedTo, members)).dot, a.status === "cancelled" && "opacity-40")} />
+                  ))}
+                  {items.length === 0 && hasBusy && <span className="w-1.5 h-1.5 rounded-full bg-slate-300 dark:bg-slate-600" />}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </Card>
+    );
+  }
   return (
     <Card className="overflow-hidden">
       <div className="grid grid-cols-7 border-b border-slate-200 dark:border-white/10">
@@ -775,7 +1064,7 @@ function AgendaList({
   if (groups.size === 0) {
     return (
       <Card>
-        <EmptyState icon={CalendarDays} title="No appointments this month" description="Book follow-ups from a lead's profile or click “New appointment”." />
+        <EmptyState icon={CalendarDays} title="No appointments this month" description="Book follow-ups from a lead's profile or use “New appointment”." />
       </Card>
     );
   }
@@ -786,34 +1075,88 @@ function AgendaList({
         const day = new Date(key);
         return (
           <Card key={key} className="overflow-hidden">
-            <div className={cn("px-4 py-2.5 border-b border-slate-100 dark:border-white/5 text-xs font-extrabold", sameDay(day, new Date()) ? "text-blue-600" : "text-slate-700 dark:text-slate-200")}>
+            <div className={cn("px-4 py-2.5 border-b border-slate-100 dark:border-white/5 bg-slate-50/50 dark:bg-white/[0.02] text-xs font-extrabold", sameDay(day, new Date()) ? "text-blue-600" : "text-slate-700 dark:text-slate-200")}>
               {day.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}
               {sameDay(day, new Date()) && " · Today"}
             </div>
             <ul className="divide-y divide-slate-100 dark:divide-white/5">
               {items.map((a) => (
-                <li key={a.id}>
-                  <button type="button" onClick={() => onOpen(a)} className="w-full flex items-center gap-3 sm:gap-4 px-4 py-3 text-left hover:bg-slate-50 dark:hover:bg-white/[0.02] cursor-pointer">
-                    <span className={cn("w-1 self-stretch rounded-full", color(userColor(a.assignedTo, members)).bar)} />
-                    <div className="w-24 shrink-0 text-xs font-bold text-slate-700 dark:text-slate-200 tabular-nums">
-                      {formatTime(a.start)}
-                      <div className="text-[10px] font-medium text-slate-400">{formatTime(a.end)}</div>
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className={cn("text-sm font-bold text-slate-800 dark:text-white truncate", a.status === "cancelled" && "line-through opacity-60")}>{a.title}</div>
-                      <div className="text-[11px] text-slate-500 truncate">{[a.contact?.businessName, a.contact?.phone, a.location].filter(Boolean).join(" · ")}</div>
-                    </div>
-                    <Badge color={APPOINTMENT_STATUS_COLOR[a.status]} className="hidden sm:inline-flex">
-                      {APPOINTMENT_STATUS_LABELS[a.status]}
-                    </Badge>
-                    {a.assignedTo && <Avatar name={a.assignedTo} size="sm" />}
-                  </button>
-                </li>
+                <AgendaRow key={a.id} appt={a} members={members} onOpen={onOpen} />
               ))}
             </ul>
           </Card>
         );
       })}
     </div>
+  );
+}
+
+function AgendaRow({ appt: a, members, onOpen }: { appt: CrmAppointmentDTO; members: { username: string }[]; onOpen: (appt: CrmAppointmentDTO) => void }) {
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={() => onOpen(a)}
+        className="w-full flex items-center gap-3 sm:gap-4 px-4 py-3 pointer-coarse:py-3.5 text-left hover:bg-slate-50 active:bg-slate-50 dark:hover:bg-white/[0.02] dark:active:bg-white/[0.04] cursor-pointer"
+      >
+        <span className={cn("w-1 self-stretch rounded-full", color(userColor(a.assignedTo, members)).bar)} />
+        <div className="w-16 sm:w-24 shrink-0 text-xs font-bold text-slate-700 dark:text-slate-200 tabular-nums">
+          {formatTime(a.start)}
+          <div className="text-[10px] font-medium text-slate-400">{formatTime(a.end)}</div>
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className={cn("text-sm font-bold text-slate-800 dark:text-white truncate", a.status === "cancelled" && "line-through opacity-60")}>{a.title}</div>
+          <div className="text-[11px] text-slate-500 truncate">
+            <span className={cn("sm:hidden inline-block w-1.5 h-1.5 rounded-full mr-1.5 align-middle", color(APPOINTMENT_STATUS_COLOR[a.status]).dot)} />
+            <span className="sm:hidden">{APPOINTMENT_STATUS_LABELS[a.status]}</span>
+            <span className="sm:hidden">{a.contact?.businessName || a.contact?.phone || a.location ? " · " : ""}</span>
+            {[a.contact?.businessName, a.contact?.phone, a.location].filter(Boolean).join(" · ")}
+          </div>
+        </div>
+        <Badge color={APPOINTMENT_STATUS_COLOR[a.status]} className="hidden sm:inline-flex">
+          {APPOINTMENT_STATUS_LABELS[a.status]}
+        </Badge>
+        {a.assignedTo && <Avatar name={a.assignedTo} size="sm" />}
+      </button>
+    </li>
+  );
+}
+
+function DayAgenda({
+  day,
+  appointments,
+  members,
+  onOpen,
+  onCreate,
+}: {
+  day: Date;
+  appointments: CrmAppointmentDTO[];
+  members: { username: string }[];
+  onOpen: (appt: CrmAppointmentDTO) => void;
+  onCreate: () => void;
+}) {
+  const items = [...appointments].sort((a, b) => +new Date(a.start) - +new Date(b.start));
+  const isToday = sameDay(day, new Date());
+  return (
+    <Card className="overflow-hidden">
+      <div className="flex items-center justify-between gap-2 pl-4 pr-2 py-1.5 border-b border-slate-100 dark:border-white/5 bg-slate-50/50 dark:bg-white/[0.02]">
+        <span className={cn("text-xs font-extrabold truncate", isToday ? "text-blue-600" : "text-slate-700 dark:text-slate-200")}>
+          {day.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}
+          {isToday && " · Today"}
+        </span>
+        <Button size="sm" variant="ghost" icon={Plus} onClick={onCreate} className="h-9 shrink-0">
+          Add
+        </Button>
+      </div>
+      {items.length === 0 ? (
+        <div className="px-4 py-7 text-center text-xs font-semibold text-slate-400">Nothing booked for this day.</div>
+      ) : (
+        <ul className="divide-y divide-slate-100 dark:divide-white/5">
+          {items.map((a) => (
+            <AgendaRow key={a.id} appt={a} members={members} onOpen={onOpen} />
+          ))}
+        </ul>
+      )}
+    </Card>
   );
 }

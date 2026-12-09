@@ -3,7 +3,23 @@
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { CalendarDays, Columns3, Copy, FolderPlus, Kanban, Link2, Pencil, Plus, Settings, ShieldCheck, Trash2, Unlink } from "lucide-react";
+import {
+  CalendarDays,
+  Columns3,
+  Copy,
+  FolderOpen,
+  FolderPlus,
+  Kanban,
+  Link2,
+  Pencil,
+  Plug,
+  Plus,
+  Settings,
+  ShieldCheck,
+  Trash2,
+  Unlink,
+  type LucideIcon,
+} from "lucide-react";
 import { crmApi } from "@/lib/crm/client";
 import { FIELD_TYPE_LABELS, type CrmFieldDTO, type CrmGoogleStatus, type CrmListDTO, type CrmPipelineDTO } from "@/lib/crm/types";
 import { useCrm } from "@/components/crm/CrmProvider";
@@ -13,6 +29,7 @@ import { Avatar, Badge, Button, Card, EmptyState, HScroll, IconButton, Segmented
 import { ListFormModal } from "@/components/crm/contacts/ListFormModal";
 import { FieldFormModal } from "@/components/crm/contacts/FieldFormModal";
 import { PipelineEditorModal } from "@/components/crm/opportunities/PipelineEditorModal";
+import { ChipTabs } from "@/components/shell/primitives";
 
 type Tab = "team" | "lists" | "fields" | "pipelines" | "integrations";
 
@@ -20,21 +37,24 @@ export function SettingsView() {
   const router = useRouter();
   const params = useSearchParams();
   const { me } = useCrm();
-  const tabs: { value: Tab; label: string }[] = [
-    ...(me.isAdmin ? [{ value: "team" as const, label: "Team access" }] : []),
-    { value: "lists", label: "Lead lists" },
-    { value: "fields", label: "Custom fields" },
-    { value: "pipelines", label: "Pipelines" },
-    { value: "integrations", label: "Integrations" },
+  const tabs: { value: Tab; label: string; icon: LucideIcon }[] = [
+    ...(me.isAdmin ? [{ value: "team" as const, label: "Team access", icon: ShieldCheck }] : []),
+    { value: "lists", label: "Lead lists", icon: FolderOpen },
+    { value: "fields", label: "Custom fields", icon: Columns3 },
+    { value: "pipelines", label: "Pipelines", icon: Kanban },
+    { value: "integrations", label: "Integrations", icon: Plug },
   ];
   const requested = params.get("tab") as Tab | null;
   const tab: Tab = requested && tabs.some((t) => t.value === requested) ? requested : tabs[0].value;
+  const selectTab = (t: Tab) => router.replace(`/crm/settings?tab=${t}`, { scroll: false });
 
   return (
-    <div className="flex flex-col pb-10">
+    <div className="flex flex-col pb-6">
       <PageHeader icon={Settings} title="Settings" subtitle="Configure lists, sheet columns, pipelines and integrations">
-        <HScroll arrows={false}>
-          <Segmented value={tab} onChange={(t) => router.replace(`/crm/settings?tab=${t}`, { scroll: false })} options={tabs} />
+        {/* Phones: scrollable chips; tablets and up: segmented control. */}
+        <ChipTabs<Tab> className="md:hidden -mx-4 px-4 sm:-mx-6 sm:px-6 [&>button]:h-9" value={tab} onChange={selectTab} items={tabs} />
+        <HScroll arrows={false} className="hidden md:block">
+          <Segmented value={tab} onChange={selectTab} options={tabs.map(({ value, label }) => ({ value, label }))} />
         </HScroll>
       </PageHeader>
       <div className="px-4 sm:px-6 lg:px-8 max-w-5xl">
@@ -61,7 +81,7 @@ export function SettingsView() {
 function SectionCard({ title, description, action, children }: { title: string; description?: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
     <Card>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-4 border-b border-slate-100 dark:border-white/5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-5 py-4 border-b border-slate-100 dark:border-white/5 [&>button]:self-start sm:[&>button]:self-auto">
         <div>
           <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">{title}</h2>
           {description && <p className="text-xs text-slate-500 mt-0.5">{description}</p>}
@@ -88,13 +108,13 @@ function TeamTab() {
     >
       <ul className="divide-y divide-slate-100 dark:divide-white/5">
         {members.map((m) => (
-          <li key={m.username} className="flex items-center gap-3 px-5 py-3">
+          <li key={m.username} className="flex items-center gap-3 px-4 sm:px-5 py-3">
             <Avatar name={m.username} size="md" />
             <span className="flex-1 text-sm font-semibold text-slate-800 dark:text-white">{m.username}</span>
             <Badge color={m.isAdmin ? "blue" : "emerald"}>{m.isAdmin ? "Admin · full access" : "Has access"}</Badge>
           </li>
         ))}
-        {team.length === 0 && <li className="px-5 py-4 text-xs text-slate-400">No team members have access yet. Only you can open Leads.</li>}
+        {team.length === 0 && <li className="px-4 sm:px-5 py-4 text-xs text-slate-400">No team members have access yet. Only you can open Leads.</li>}
       </ul>
     </SectionCard>
   );
@@ -131,15 +151,15 @@ function ListsTab() {
       ) : (
         <ul className="divide-y divide-slate-100 dark:divide-white/5">
           {lists.map((l) => (
-            <li key={l.id} className="flex items-center gap-3 px-5 py-3">
+            <li key={l.id} className="flex items-center gap-3 px-4 sm:px-5 py-3">
               <span className={cn("w-3 h-3 rounded-full shrink-0", color(l.color).dot)} />
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-semibold text-slate-800 dark:text-white truncate">{l.name}</div>
                 {l.description && <div className="text-[11px] text-slate-500 truncate">{l.description}</div>}
               </div>
-              <span className="text-xs text-slate-500 tabular-nums">{l.count} leads</span>
-              <IconButton icon={Pencil} label="Edit list" onClick={() => setModal({ open: true, list: l })} />
-              {me.isAdmin && <IconButton icon={Trash2} label="Delete list" tone="danger" onClick={() => remove(l)} />}
+              <span className="text-xs text-slate-500 tabular-nums whitespace-nowrap">{l.count} leads</span>
+              <IconButton icon={Pencil} label="Edit list" onClick={() => setModal({ open: true, list: l })} className="pointer-coarse:w-10 pointer-coarse:h-10" />
+              {me.isAdmin && <IconButton icon={Trash2} label="Delete list" tone="danger" onClick={() => remove(l)} className="pointer-coarse:w-10 pointer-coarse:h-10" />}
             </li>
           ))}
         </ul>
@@ -182,8 +202,8 @@ function FieldsTab() {
       ) : (
         <ul className="divide-y divide-slate-100 dark:divide-white/5">
           {fields.map((f) => (
-            <li key={f.id} className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 px-5 py-3">
-              <div className="flex-1 min-w-0">
+            <li key={f.id} className="relative flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 px-4 sm:px-5 py-3">
+              <div className={cn("flex-1 min-w-0", me.isAdmin && "pr-24 sm:pr-0")}>
                 <div className="text-sm font-semibold text-slate-800 dark:text-white">{f.name}</div>
                 <div className="text-[11px] text-slate-500">
                   {FIELD_TYPE_LABELS[f.type]}
@@ -205,9 +225,9 @@ function FieldsTab() {
                 )}
               </div>
               {me.isAdmin && (
-                <div className="flex">
-                  <IconButton icon={Pencil} label="Edit field" onClick={() => setModal({ open: true, field: f })} />
-                  <IconButton icon={Trash2} label="Delete field" tone="danger" onClick={() => remove(f)} />
+                <div className="absolute right-3 top-2.5 sm:static flex">
+                  <IconButton icon={Pencil} label="Edit field" onClick={() => setModal({ open: true, field: f })} className="pointer-coarse:w-10 pointer-coarse:h-10" />
+                  <IconButton icon={Trash2} label="Delete field" tone="danger" onClick={() => remove(f)} className="pointer-coarse:w-10 pointer-coarse:h-10" />
                 </div>
               )}
             </li>
@@ -249,12 +269,12 @@ function PipelinesTab() {
     >
       <ul className="divide-y divide-slate-100 dark:divide-white/5">
         {pipelines.map((p) => (
-          <li key={p.id} className="px-5 py-4 flex flex-col gap-2.5">
+          <li key={p.id} className="px-4 sm:px-5 py-4 flex flex-col gap-2.5">
             <div className="flex items-center gap-2">
               <Kanban className="w-4 h-4 text-blue-600" />
-              <span className="flex-1 text-sm font-bold text-slate-800 dark:text-white">{p.name}</span>
+              <span className="flex-1 min-w-0 truncate text-sm font-bold text-slate-800 dark:text-white">{p.name}</span>
               {me.isAdmin && (
-                <Button size="xs" icon={Pencil} onClick={() => open(p)}>
+                <Button size="xs" icon={Pencil} onClick={() => open(p)} className="shrink-0 pointer-coarse:h-9 pointer-coarse:px-3.5">
                   Edit
                 </Button>
               )}
@@ -304,7 +324,7 @@ function IntegrationsTab() {
 
   return (
     <SectionCard title="Google Calendar" description="Each user connects their own Google account. Booked appointments are added to it, and your Google events show as “Busy” in the CRM calendar.">
-      <div className="p-5 flex flex-col gap-5">
+      <div className="p-4 sm:p-5 flex flex-col gap-5">
         {!google ? (
           <Spinner />
         ) : !google.configured ? (
@@ -326,6 +346,7 @@ function IntegrationsTab() {
                     <code className="px-2 py-1 rounded-md bg-slate-100 dark:bg-white/10 text-[11px] break-all">{redirect}</code>
                     <IconButton
                       icon={Copy}
+                      className="pointer-coarse:w-10 pointer-coarse:h-10"
                       label="Copy redirect URI"
                       onClick={() => {
                         navigator.clipboard?.writeText(redirect);
@@ -347,8 +368,8 @@ function IntegrationsTab() {
             <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 flex items-center justify-center">
               <CalendarDays className="w-5 h-5 text-emerald-600" />
             </div>
-            <div className="flex-1">
-              <div className="text-sm font-bold text-slate-800 dark:text-white">Connected as {google.email || "your Google account"}</div>
+            <div className="flex-1 min-w-0">
+              <div className="text-sm font-bold text-slate-800 dark:text-white break-words">Connected as {google.email || "your Google account"}</div>
               <div className="text-xs text-slate-500">{google.syncEnabled ? "Appointments assigned to you sync automatically." : "Sync is paused."}</div>
             </div>
             <Button size="sm" variant="ghost" icon={Unlink} onClick={disconnect} className="text-rose-600">

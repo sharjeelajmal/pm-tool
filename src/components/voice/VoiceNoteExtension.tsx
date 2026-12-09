@@ -3,14 +3,22 @@
 import * as React from "react";
 import { Node, mergeAttributes } from "@tiptap/core";
 import { ReactNodeViewRenderer, NodeViewWrapper, NodeViewProps } from "@tiptap/react";
+import { cn } from "@/components/crm/ui";
 import { VoiceNotePlayer } from "./VoiceNotePlayer";
 
-export function VoiceNoteNodeView({ node, deleteNode }: NodeViewProps) {
+export function VoiceNoteNodeView({ node, deleteNode, selected }: NodeViewProps) {
   const src = node.attrs.src;
 
   return (
     <NodeViewWrapper className="my-4 flex items-center justify-center select-none">
-      <VoiceNotePlayer src={src} onDelete={deleteNode} />
+      <div
+        className={cn(
+          "w-full max-w-[340px] rounded-[22px] transition-shadow duration-200",
+          selected && "ring-2 ring-blue-500 ring-offset-2 ring-offset-white dark:ring-offset-[#0F172A]"
+        )}
+      >
+        <VoiceNotePlayer src={src} onDelete={deleteNode} tail={false} />
+      </div>
     </NodeViewWrapper>
   );
 }

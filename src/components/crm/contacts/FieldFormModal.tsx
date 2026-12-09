@@ -67,7 +67,7 @@ export function FieldFormModal({
       size="sm"
       footer={
         <>
-          <Button size="sm" onClick={onClose}>
+          <Button size="sm" onClick={onClose} className="max-sm:hidden">
             Cancel
           </Button>
           <Button
@@ -101,7 +101,7 @@ export function FieldFormModal({
                 type="button"
                 onClick={() => setListIds([])}
                 className={cn(
-                  "px-2.5 py-1 rounded-lg text-xs font-semibold border cursor-pointer",
+                  "px-2.5 py-1 pointer-coarse:py-2 pointer-coarse:px-3 rounded-lg text-xs font-semibold border cursor-pointer",
                   !listIds.length ? "border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-300" : "border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300"
                 )}
               >
@@ -113,7 +113,7 @@ export function FieldFormModal({
                   type="button"
                   onClick={() => toggleList(l.id)}
                   className={cn(
-                    "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border cursor-pointer",
+                    "inline-flex items-center gap-1.5 px-2.5 py-1 pointer-coarse:py-2 pointer-coarse:px-3 rounded-lg text-xs font-semibold border cursor-pointer",
                     listIds.includes(l.id)
                       ? "border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-300"
                       : "border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300"

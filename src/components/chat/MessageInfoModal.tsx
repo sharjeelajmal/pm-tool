@@ -1,9 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { X, Check, CheckCheck, Clock, Pencil, User, Ban } from "lucide-react";
+import { Ban, CheckCheck, Clock, Pencil } from "lucide-react";
+import { Avatar, Button, Modal, cn } from "@/components/crm/ui";
 import { VoiceNotePlayer } from "@/components/voice/VoiceNotePlayer";
+import { formatFullDate, useSticky } from "@/components/notes/utils";
 
 export interface CommentInfoItem {
   id: string;
@@ -20,262 +21,148 @@ export interface CommentInfoItem {
 }
 
 interface MessageInfoModalProps {
-  comment: CommentInfoItem;
+  /** The message to describe; null closes the sheet. */
+  comment: CommentInfoItem | null;
   currentUsername?: string;
   onClose: () => void;
 }
 
-export function MessageInfoModal({
-  comment,
-  currentUsername,
-  onClose,
-}: MessageInfoModalProps) {
-  const normCurrent = (currentUsername || "").toLowerCase().trim();
-  const normSender = (comment.username || "").toLowerCase().trim();
-  const isMe = normSender === normCurrent;
-  const readers = (comment.readBy || []).filter(
-    (u) => u && u.toLowerCase().trim() !== normSender
-  );
-  const deliveredUsers = (comment.deliveredTo || []).filter(
-    (u) =>
-      u &&
-      u.toLowerCase().trim() !== normSender &&
-      !readers.some((r) => r.toLowerCase().trim() === u.toLowerCase().trim())
-  );
+const same = (a?: string, b?: string) => (a || "").toLowerCase().trim() === (b || "").toLowerCase().trim();
 
-  const formatFullDate = (dateStr: string) => {
-    try {
-      const d = new Date(dateStr);
-      if (Number.isNaN(d.getTime())) return dateStr;
-      return d.toLocaleDateString(undefined, {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-      });
-    } catch {
-      return dateStr;
-    }
-  };
+function Ticks({ double = true, className }: { double?: boolean; className?: string }) {
+  return (
+    <svg width={double ? 16 : 12} height="12" viewBox={double ? "0 0 16 11" : "0 0 12 11"} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+      <path d="M1 6.5l3.5 3.5L11 2" />
+      {double && <path d="M5 6.5l3.5 3.5L15 2" />}
+    </svg>
+  );
+}
+
+function Section({ icon, title, count, children }: { icon: React.ReactNode; title: string; count?: number; children: React.ReactNode }) {
+  return (
+    <section className="p-4">
+      <div className="flex items-center gap-2.5">
+        <span className="w-7 h-7 rounded-[9px] bg-slate-100 dark:bg-white/[0.06] flex items-center justify-center shrink-0">{icon}</span>
+        <h4 className="text-[13px] font-bold text-slate-800 dark:text-slate-100">{title}</h4>
+        {count !== undefined && (
+          <span className="ml-auto min-w-6 h-6 px-2 rounded-full bg-slate-100 dark:bg-white/[0.06] text-[11px] font-bold text-slate-500 dark:text-slate-400 flex items-center justify-center tabular-nums">
+            {count}
+          </span>
+        )}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function PersonRow({ name, trailing }: { name: string; trailing?: React.ReactNode }) {
+  return (
+    <li className="flex items-center gap-2.5 min-h-9">
+      <Avatar name={name} size="sm" />
+      <span className="text-[13px] font-semibold text-slate-700 dark:text-slate-200 truncate">{name}</span>
+      {trailing && <span className="ml-auto shrink-0">{trailing}</span>}
+    </li>
+  );
+}
+
+export function MessageInfoModal({ comment, currentUsername, onClose }: MessageInfoModalProps) {
+  // Keep showing the last message while the sheet animates out.
+  const shown = useSticky(comment);
 
   return (
-    <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-      <motion.div
-        initial={{ opacity: 0, scale: 0.95, y: 10 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.95, y: 10 }}
-        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-        className="w-full max-w-md bg-white dark:bg-[#1E293B] rounded-2xl shadow-2xl border border-slate-200/80 dark:border-white/10 overflow-hidden flex flex-col max-h-[85vh]"
-      >
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.02]">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-full bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center">
-              <CheckCheck className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">
-                Message Info
-              </h3>
-              <p className="text-[11px] text-slate-400 dark:text-slate-400">
-                Delivery and read status
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+    <Modal
+      open={!!comment}
+      onClose={onClose}
+      title="Message info"
+      description="Delivery and read status"
+      icon={CheckCheck}
+      size="md"
+      footer={<Button onClick={onClose}>Close</Button>}
+    >
+      {shown && <MessageInfoBody comment={shown} currentUsername={currentUsername} />}
+    </Modal>
+  );
+}
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-4 custom-scrollbar">
-          <div className="p-3.5 rounded-2xl bg-slate-100/80 dark:bg-[#0F172A]/70 border border-slate-200/60 dark:border-white/5">
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
-                {isMe ? "You" : comment.username}
+function MessageInfoBody({ comment, currentUsername }: { comment: CommentInfoItem; currentUsername?: string }) {
+  const isMe = same(comment.username, currentUsername);
+  const readers = (comment.readBy || []).filter((u) => u && !same(u, comment.username));
+  const delivered = (comment.deliveredTo || []).filter((u) => u && !same(u, comment.username));
+
+  return (
+    <div className="flex flex-col gap-4">
+      {/* The message itself */}
+      <div className={cn("flex", isMe ? "justify-end" : "justify-start")}>
+        <div
+          className={cn(
+            "max-w-[85%] rounded-[20px] px-4 py-3 shadow-sm",
+            isMe
+              ? "rounded-br-md bg-blue-600 text-white"
+              : "rounded-bl-md bg-slate-100 dark:bg-white/[0.06] text-slate-800 dark:text-slate-100"
+          )}
+        >
+          <div className="flex items-center justify-between gap-3 mb-1">
+            <span className={cn("text-[11px] font-bold", isMe ? "text-white/80" : "text-slate-500 dark:text-slate-400")}>{isMe ? "You" : comment.username}</span>
+            {comment.isEdited && (
+              <span className={cn("text-[10px] font-semibold flex items-center gap-1", isMe ? "text-white/70" : "text-amber-500")}>
+                <Pencil className="w-2.5 h-2.5" /> Edited
               </span>
-              {comment.isEdited && (
-                <span className="text-[10px] font-medium text-amber-500 flex items-center gap-1">
-                  <Pencil className="w-2.5 h-2.5" /> Edited
-                </span>
-              )}
-            </div>
-
-            {comment.isDeleted ? (
-              <div className="flex items-center gap-2 text-xs italic text-slate-400 dark:text-slate-500 py-1">
-                <Ban className="w-3.5 h-3.5 opacity-60" />
-                <span>This message was deleted</span>
-              </div>
-            ) : comment.type === "image" ? (
-              <img
-                src={comment.mediaData}
-                alt="Shared message"
-                className="max-h-44 rounded-xl object-contain"
-              />
-            ) : comment.type === "audio" ? (
-              <VoiceNotePlayer src={comment.mediaData || ""} isMe={false} />
-            ) : (
-              <p className="text-xs text-slate-800 dark:text-slate-100 break-words whitespace-pre-wrap leading-relaxed">
-                {comment.text}
-              </p>
             )}
           </div>
-
-          <div className="bg-slate-50/60 dark:bg-white/[0.02] rounded-2xl border border-slate-200/60 dark:border-white/5 divide-y divide-slate-100 dark:divide-white/5 overflow-hidden">
-            <div className="p-3.5">
-              <div className="flex items-center gap-2 mb-2">
-                <div className="text-sky-500 dark:text-sky-400">
-                  <svg
-                    width="16"
-                    height="12"
-                    viewBox="0 0 16 11"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M1 6.5l3.5 3.5L11 2" />
-                    <path d="M5 6.5l3.5 3.5L15 2" />
-                  </svg>
-                </div>
-                <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                  Read by
-                </span>
-                <span className="ml-auto text-[10px] font-semibold text-slate-400 px-2 py-0.5 rounded-full bg-slate-200/50 dark:bg-white/5">
-                  {readers.length}
-                </span>
-              </div>
-
-              {readers.length === 0 ? (
-                <p className="text-[11px] text-slate-400 italic pl-6">
-                  Not read yet
-                </p>
-              ) : (
-                <div className="pl-6 space-y-1.5 mt-2">
-                  {readers.map((user) => (
-                    <div
-                      key={user}
-                      className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200"
-                    >
-                      <div className="w-5 h-5 rounded-full bg-sky-100 dark:bg-sky-500/20 text-sky-600 dark:text-sky-400 flex items-center justify-center text-[10px] font-bold">
-                        {user.slice(0, 1).toUpperCase()}
-                      </div>
-                      <span>{user}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="p-3.5">
-              <div className="flex items-center gap-2 mb-2">
-                <div className="text-slate-400">
-                  <svg
-                    width="16"
-                    height="12"
-                    viewBox="0 0 16 11"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M1 6.5l3.5 3.5L11 2" />
-                    <path d="M5 6.5l3.5 3.5L15 2" />
-                  </svg>
-                </div>
-                <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                  Delivered to
-                </span>
-                <span className="ml-auto text-[10px] font-semibold text-slate-400 px-2 py-0.5 rounded-full bg-slate-200/50 dark:bg-white/5">
-                  {(comment.deliveredTo || []).filter((u) => u !== comment.username).length}
-                </span>
-              </div>
-
-              {(comment.deliveredTo || []).filter((u) => u !== comment.username).length === 0 ? (
-                <p className="text-[11px] text-slate-400 italic pl-6">
-                  Delivered to server
-                </p>
-              ) : (
-                <div className="pl-6 space-y-1.5 mt-2">
-                  {(comment.deliveredTo || [])
-                    .filter((u) => u !== comment.username)
-                    .map((user) => (
-                      <div
-                        key={user}
-                        className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200"
-                      >
-                        <div className="w-5 h-5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center text-[10px] font-bold">
-                          {user.slice(0, 1).toUpperCase()}
-                        </div>
-                        <span>{user}</span>
-                        {readers.some((r) => r.toLowerCase().trim() === user.toLowerCase().trim()) && (
-                          <span className="text-[10px] text-sky-500 font-medium ml-auto">
-                            Read
-                          </span>
-                        )}
-                      </div>
-                    ))}
-                </div>
-              )}
-            </div>
-
-            <div className="p-3.5">
-              <div className="flex items-center gap-2">
-                <div className="text-slate-400">
-                  <svg
-                    width="12"
-                    height="12"
-                    viewBox="0 0 12 11"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M1 6.5l3.5 3.5L11 2" />
-                  </svg>
-                </div>
-                <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                  Sent
-                </span>
-                <span className="ml-auto text-[11px] text-slate-400 font-mono">
-                  {formatFullDate(comment.createdAt)}
-                </span>
-              </div>
-            </div>
-
-            {comment.isEdited && comment.updatedAt && (
-              <div className="p-3.5">
-                <div className="flex items-center gap-2">
-                  <Pencil className="w-3.5 h-3.5 text-amber-500" />
-                  <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                    Edited
-                  </span>
-                  <span className="ml-auto text-[11px] text-slate-400 font-mono">
-                    {formatFullDate(comment.updatedAt)}
-                  </span>
-                </div>
-              </div>
-            )}
-          </div>
+          {comment.isDeleted ? (
+            <p className="flex items-center gap-2 text-[13px] italic opacity-70">
+              <Ban className="w-3.5 h-3.5" /> This message was deleted
+            </p>
+          ) : comment.type === "image" && comment.mediaData ? (
+            // eslint-disable-next-line @next/next/no-img-element -- user-uploaded image URL from /api/upload, any host
+            <img src={comment.mediaData} alt="Shared image" className="max-h-52 rounded-xl object-contain" />
+          ) : comment.type === "audio" ? (
+            <VoiceNotePlayer src={comment.mediaData || ""} isMe={isMe} />
+          ) : (
+            <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">{comment.text}</p>
+          )}
         </div>
+      </div>
 
-        <div className="p-3 border-t border-slate-100 dark:border-white/10 bg-slate-50/50 dark:bg-white/[0.01] flex justify-end">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-white/10 dark:hover:bg-white/15 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors"
-          >
-            Close
-          </button>
-        </div>
-      </motion.div>
+      <div className="rounded-2xl border border-slate-200/70 dark:border-white/[0.07] bg-white dark:bg-white/[0.02] divide-y divide-slate-100 dark:divide-white/[0.06] overflow-hidden">
+        <Section icon={<Ticks className="text-sky-500" />} title="Read by" count={readers.length}>
+          {readers.length === 0 ? (
+            <p className="mt-2 pl-[38px] text-xs text-slate-400 dark:text-slate-500">Not read yet</p>
+          ) : (
+            <ul className="mt-2 pl-[38px] flex flex-col gap-1">
+              {readers.map((user) => (
+                <PersonRow key={user} name={user} />
+              ))}
+            </ul>
+          )}
+        </Section>
+
+        <Section icon={<Ticks className="text-slate-400" />} title="Delivered to" count={delivered.length}>
+          {delivered.length === 0 ? (
+            <p className="mt-2 pl-[38px] text-xs text-slate-400 dark:text-slate-500">Delivered to server</p>
+          ) : (
+            <ul className="mt-2 pl-[38px] flex flex-col gap-1">
+              {delivered.map((user) => (
+                <PersonRow
+                  key={user}
+                  name={user}
+                  trailing={readers.some((r) => same(r, user)) ? <span className="text-[11px] font-bold text-sky-500">Read</span> : undefined}
+                />
+              ))}
+            </ul>
+          )}
+        </Section>
+
+        <Section icon={<Clock className="w-3.5 h-3.5 text-slate-400" />} title="Sent">
+          <p className="mt-1.5 pl-[38px] text-xs text-slate-500 dark:text-slate-400 tabular-nums">{formatFullDate(comment.createdAt)}</p>
+        </Section>
+
+        {comment.isEdited && comment.updatedAt && (
+          <Section icon={<Pencil className="w-3.5 h-3.5 text-amber-500" />} title="Edited">
+            <p className="mt-1.5 pl-[38px] text-xs text-slate-500 dark:text-slate-400 tabular-nums">{formatFullDate(comment.updatedAt)}</p>
+          </Section>
+        )}
+      </div>
     </div>
   );
 }

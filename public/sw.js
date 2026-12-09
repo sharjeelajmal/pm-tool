@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pronotes-pwa-v3';
+const CACHE_NAME = 'pmtool-pwa-v4';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

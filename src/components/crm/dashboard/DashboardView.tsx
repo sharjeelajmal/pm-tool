@@ -24,6 +24,7 @@ import {
 import { crmApi } from "@/lib/crm/client";
 import { LEAD_STATUS_LABELS, contactDisplayName, formatMoney, type CrmDashboardDTO } from "@/lib/crm/types";
 import { useCrm } from "@/components/crm/CrmProvider";
+import { useCrmEvent } from "@/components/crm/CrmChrome";
 import { PageHeader } from "@/components/crm/PageHeader";
 import { DateRangePicker, StatusBadge, formatDateTime, formatTime, rangeToIso, timeAgo, type DateRange } from "@/components/crm/common";
 import { color } from "@/components/crm/theme";
@@ -72,6 +73,10 @@ export function DashboardView() {
   const [pipelineId, setPipelineId] = React.useState("");
   const [data, setData] = React.useState<CrmDashboardDTO | null>(null);
   const [loading, setLoading] = React.useState(true);
+  const [reloadKey, setReloadKey] = React.useState(0);
+
+  // A lead added from the shell's "New lead" button shows up right away.
+  useCrmEvent("contact-created", () => setReloadKey((k) => k + 1));
 
   React.useEffect(() => {
     let cancelled = false;
@@ -85,7 +90,7 @@ export function DashboardView() {
     return () => {
       cancelled = true;
     };
-  }, [range, pipelineId, toast]);
+  }, [range, pipelineId, toast, reloadKey]);
 
   const t = data?.totals;
   const hasRange = range.preset !== "all";
@@ -93,14 +98,14 @@ export function DashboardView() {
   const spark = data?.leadsOverTime.slice(-14).map((d) => d.count) || [];
 
   return (
-    <div className="flex flex-col pb-10">
+    <div className="flex flex-col pb-4">
       <PageHeader
         icon={LayoutDashboard}
         title={`${greeting()}, ${me.username} 👋`}
         subtitle="Your leads, pipeline and follow-ups at a glance"
         actions={
-          <>
-            <DateRangePicker value={range} onChange={setRange} align="end" className="h-8 text-xs" />
+          <div className="flex w-full md:w-auto items-center gap-2 min-w-0">
+            <DateRangePicker value={range} onChange={setRange} align="end" className="flex-1 md:flex-none h-10 md:h-8 md:text-xs" />
             {pipelines.length > 1 && (
               <Dropdown
                 size="sm"
@@ -108,38 +113,38 @@ export function DashboardView() {
                 value={pipelineId || data?.pipeline?.id || ""}
                 onChange={setPipelineId}
                 options={pipelines.map((p) => ({ value: p.id, label: p.name, icon: Kanban }))}
-                className="w-48"
+                className="flex-1 min-w-0 md:flex-none md:w-48 h-10 md:h-8 text-sm md:text-xs rounded-xl md:rounded-lg"
                 label="Pipeline"
               />
             )}
-          </>
+          </div>
         }
       />
 
       {!data ? (
         <DashboardSkeleton />
       ) : (
-        <div className={cn("px-4 sm:px-6 lg:px-8 flex flex-col gap-5 transition-opacity duration-300", loading && "opacity-60")}>
+        <div className={cn("px-4 sm:px-6 lg:px-8 flex flex-col gap-4 sm:gap-5 transition-opacity duration-300", loading && "opacity-60")}>
           {data.totals.leads === 0 && <GettingStarted hasLists={lists.length > 0} />}
 
-          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
-            <StatTile i={0} icon={UsersRound} tone="from-blue-500 to-indigo-500" label="Total leads" value={t!.leads} hint={`${lists.length} list${lists.length === 1 ? "" : "s"}`} href="/crm/contacts" visual={<Sparkline values={spark} />} />
+          <div className="grid grid-cols-2 md:grid-cols-3 2xl:grid-cols-6 gap-2.5 sm:gap-3">
+            <StatTile i={0} icon={UsersRound} tone="blue" label="Total leads" value={t!.leads} hint={`${lists.length} list${lists.length === 1 ? "" : "s"}`} href="/crm/contacts" visual={<Sparkline values={spark} />} />
             <StatTile
               i={1}
               icon={UserPlus}
-              tone="from-sky-400 to-blue-500"
+              tone="sky"
               label={hasRange ? "New leads in range" : "New leads"}
               value={t!.leadsInRange}
               delta={delta}
               hint={delta === null ? (hasRange ? "No earlier data to compare" : "All time") : "vs previous period"}
             />
-            <StatTile i={2} icon={Kanban} tone="from-violet-500 to-fuchsia-500" label="Open pipeline" value={t!.openValue} format={(n) => formatMoney(n, true)} hint={`${t!.openOpportunities} open deal${t!.openOpportunities === 1 ? "" : "s"}`} href="/crm/opportunities" />
-            <StatTile i={3} icon={Wallet} tone="from-emerald-400 to-teal-500" label="Won revenue" value={t!.wonValue} format={(n) => formatMoney(n, true)} hint={`${t!.wonCount} deal${t!.wonCount === 1 ? "" : "s"} won`} />
-            <StatTile i={4} icon={Trophy} tone="from-amber-400 to-orange-500" label="Win rate" value={t!.conversionRate} format={(n) => `${n.toFixed(1)}%`} hint={`${t!.wonCount} won · ${t!.lostCount} lost`} visual={<Gauge value={t!.conversionRate / 100} />} />
+            <StatTile i={2} icon={Kanban} tone="violet" label="Open pipeline" value={t!.openValue} format={(n) => formatMoney(n, true)} hint={`${t!.openOpportunities} open deal${t!.openOpportunities === 1 ? "" : "s"}`} href="/crm/opportunities" />
+            <StatTile i={3} icon={Wallet} tone="emerald" label="Won revenue" value={t!.wonValue} format={(n) => formatMoney(n, true)} hint={`${t!.wonCount} deal${t!.wonCount === 1 ? "" : "s"} won`} />
+            <StatTile i={4} icon={Trophy} tone="amber" label="Win rate" value={t!.conversionRate} format={(n) => `${n.toFixed(1)}%`} hint={`${t!.wonCount} won · ${t!.lostCount} lost`} visual={<Gauge value={t!.conversionRate / 100} />} />
             <StatTile
               i={5}
               icon={CalendarClock}
-              tone="from-rose-400 to-pink-500"
+              tone="rose"
               label="Follow-ups (7 days)"
               value={t!.upcomingAppointments}
               hint={t!.overdueTasks ? `${t!.overdueTasks} overdue task${t!.overdueTasks === 1 ? "" : "s"}` : `${t!.openTasks} open tasks`}
@@ -148,12 +153,12 @@ export function DashboardView() {
             />
           </div>
 
-          <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 sm:gap-5">
             <LeadsOverTime series={data.leadsOverTime} className="xl:col-span-2" />
             <PipelineFunnel pipeline={data.pipeline} />
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
             <BarListCard
               i={0}
               title="Leads by list"
@@ -169,7 +174,7 @@ export function DashboardView() {
             <BarListCard i={2} title="Lead sources" empty="No sources recorded" rows={data.bySource.map((s) => ({ key: s.source, label: s.source, value: s.count }))} />
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
             <UpcomingCard items={data.upcoming} />
             <TasksCard items={data.tasks} />
             <RecentLeadsCard items={data.recentLeads} />
@@ -185,9 +190,9 @@ export function DashboardView() {
 function DashboardSkeleton() {
   return (
     <div className="px-4 sm:px-6 lg:px-8 flex flex-col gap-5">
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-3 2xl:grid-cols-6 gap-2.5 sm:gap-3">
         {Array.from({ length: 6 }, (_, i) => (
-          <Skeleton key={i} className="h-[132px] rounded-2xl" />
+          <Skeleton key={i} className="h-[124px] sm:h-[132px] rounded-2xl" />
         ))}
       </div>
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
@@ -201,7 +206,7 @@ function DashboardSkeleton() {
 function Sparkline({ values }: { values: number[] }) {
   const isDark = useIsDark();
   if (values.length < 2) return null;
-  const w = 84;
+  const w = 72;
   const h = 26;
   const max = Math.max(1, ...values);
   const pts = values.map((v, i) => [(i / (values.length - 1)) * w, h - 3 - (v / max) * (h - 6)]);
@@ -228,6 +233,16 @@ function Gauge({ value }: { value: number }) {
   );
 }
 
+// Soft icon tiles for the stat cards (same recipe as the Projects KPI cards).
+const STAT_TONE = {
+  blue: "bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300",
+  sky: "bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300",
+  violet: "bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300",
+  emerald: "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300",
+  amber: "bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300",
+  rose: "bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300",
+} as const;
+
 function StatTile({
   i,
   icon: Icon,
@@ -243,7 +258,7 @@ function StatTile({
 }: {
   i: number;
   icon: LucideIcon;
-  tone: string;
+  tone: keyof typeof STAT_TONE;
   label: string;
   value: number;
   format?: (n: number) => string;
@@ -259,22 +274,21 @@ function StatTile({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.45, ease: EASE_OUT, delay: i * 0.05 }}
       hover={!!href}
-      className="relative overflow-hidden p-4 h-full flex flex-col gap-2"
+      className="relative overflow-hidden p-3.5 sm:p-4 h-full flex flex-col gap-2 min-w-0"
     >
-      <span className={cn("pointer-events-none absolute -right-10 -top-10 w-28 h-28 rounded-full bg-gradient-to-br opacity-[0.12] blur-xl", tone)} />
-      <div className="relative flex items-center justify-between gap-2">
-        <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">{label}</span>
-        <span className={cn("w-8 h-8 rounded-xl bg-gradient-to-br flex items-center justify-center shrink-0 shadow-[0_8px_16px_-8px_rgba(15,23,42,0.5)]", tone)}>
-          <Icon className="w-4 h-4 text-white" />
+      <div className="flex items-center gap-2.5 min-w-0">
+        <span className={cn("w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0", STAT_TONE[tone])}>
+          <Icon className="w-4 h-4" />
         </span>
+        <span className="text-[12.5px] font-semibold text-slate-600 dark:text-slate-300 leading-tight line-clamp-2">{label}</span>
       </div>
-      <div className="relative flex items-end justify-between gap-2">
-        <div className="text-[26px] leading-none font-extrabold text-slate-900 dark:text-white tracking-tight">
+      <div className="flex items-end justify-between gap-2 min-w-0">
+        <div className="min-w-0 truncate text-[22px] sm:text-[26px] leading-none font-extrabold text-slate-900 dark:text-white tracking-tight tabular-nums">
           <AnimatedNumber value={value} format={format || ((n) => compact(Math.round(n)))} />
         </div>
-        {visual}
+        {visual && <div className="hidden min-[400px]:block shrink-0">{visual}</div>}
       </div>
-      <div className="relative flex items-center gap-1.5 text-[11px] min-w-0 mt-auto">
+      <div className="flex items-center gap-1.5 text-[11.5px] sm:text-xs min-w-0 mt-auto">
         {delta !== undefined && delta !== null && (
           <span className={cn("inline-flex items-center gap-0.5 font-bold rounded-full px-1.5 py-0.5", delta >= 0 ? "text-emerald-700 bg-emerald-50 dark:text-emerald-300 dark:bg-emerald-500/10" : "text-rose-700 bg-rose-50 dark:text-rose-300 dark:bg-rose-500/10")}>
             {delta >= 0 ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />}
@@ -283,12 +297,12 @@ function StatTile({
           </span>
         )}
         {warn && <CircleAlert className="w-3.5 h-3.5 text-rose-600 shrink-0" />}
-        <span className={cn("truncate", warn ? "text-rose-600 dark:text-rose-400 font-semibold" : "text-slate-400")}>{hint}</span>
+        <span className={cn("truncate", warn ? "text-rose-600 dark:text-rose-400 font-semibold" : "text-slate-500 dark:text-slate-400")}>{hint}</span>
       </div>
     </Card>
   );
   return href ? (
-    <Link href={href} className="block">
+    <Link href={href} className="block min-w-0 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40">
       {body}
     </Link>
   ) : (
@@ -298,7 +312,7 @@ function StatTile({
 
 function CardHeader({ title, subtitle, right }: { title: string; subtitle?: React.ReactNode; right?: React.ReactNode }) {
   return (
-    <div className="flex items-start justify-between gap-3 px-5 pt-5 pb-3">
+    <div className="flex items-start justify-between gap-3 px-4 sm:px-5 pt-4 sm:pt-5 pb-3">
       <div className="min-w-0">
         <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">{title}</h3>
         {subtitle && <p className="text-[11px] text-slate-500 mt-0.5">{subtitle}</p>}
@@ -374,7 +388,7 @@ function LeadsOverTime({ series, className }: { series: { date: string; count: n
   const peak = Math.max(0, ...buckets.map((b) => b.count));
   const max = niceMax(peak);
   const H = 210;
-  const PAD = { l: 34, r: 12, t: 12, b: 26 };
+  const PAD = { l: 34, r: 14, t: 12, b: 26 };
   const innerW = Math.max(10, width - PAD.l - PAD.r);
   const innerH = H - PAD.t - PAD.b;
   const x = (i: number) => PAD.l + (buckets.length <= 1 ? innerW / 2 : (i / (buckets.length - 1)) * innerW);
@@ -383,12 +397,13 @@ function LeadsOverTime({ series, className }: { series: { date: string; count: n
   const line = monotonePath(pts);
   const area = pts.length ? `${line} L${pts[pts.length - 1][0]},${PAD.t + innerH} L${pts[0][0]},${PAD.t + innerH} Z` : "";
   const ticks = [0, max / 2, max];
-  const labelEvery = Math.max(1, Math.ceil(buckets.length / 6));
+  const labelEvery = Math.max(1, Math.ceil(buckets.length / (width < 420 ? 4 : 6)));
   const stroke = isDark ? MARK_HEX.dark : MARK_HEX.light;
   const last = pts[pts.length - 1];
   const hv = hover !== null ? buckets[hover] : null;
 
-  const onMove = (e: React.MouseEvent<SVGRectElement>) => {
+  // Pointer events cover mouse hover and touch scrubbing (touch-action keeps vertical page scroll).
+  const onMove = (e: React.PointerEvent<SVGRectElement>) => {
     const rect = (e.currentTarget as SVGRectElement).getBoundingClientRect();
     const rel = e.clientX - rect.left;
     const idx = buckets.length <= 1 ? 0 : Math.round((rel / rect.width) * (buckets.length - 1));
@@ -418,7 +433,7 @@ function LeadsOverTime({ series, className }: { series: { date: string; count: n
       />
       <AnimatePresence mode="wait" initial={false}>
         {mode === "table" ? (
-          <motion.div key="table" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="px-5 pb-5 max-h-[230px] overflow-y-auto">
+          <motion.div key="table" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="px-4 sm:px-5 pb-5 max-h-[230px] overflow-y-auto overscroll-contain">
             <table className="w-full text-xs">
               <thead>
                 <tr className="text-left text-[10px] uppercase tracking-wider text-slate-400">
@@ -437,7 +452,15 @@ function LeadsOverTime({ series, className }: { series: { date: string; count: n
             </table>
           </motion.div>
         ) : (
-          <motion.div key="chart" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} ref={wrapRef} className="relative px-3 pb-3">
+          <motion.div
+            key="chart"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            ref={wrapRef}
+            className="relative px-2 sm:px-3 pb-3"
+            onPointerLeave={(e) => e.pointerType !== "mouse" && setHover(null)}
+          >
             {width > 0 && (
               <svg width={width} height={H} role="img" aria-label={`New leads per ${unit}, peak ${peak}`} className="block">
                 <defs>
@@ -472,7 +495,17 @@ function LeadsOverTime({ series, className }: { series: { date: string; count: n
                     <circle cx={pts[hover][0]} cy={pts[hover][1]} r={5} fill={stroke} strokeWidth={2} className="stroke-white dark:stroke-[#0F172A]" />
                   </g>
                 )}
-                <rect x={PAD.l} y={PAD.t} width={innerW} height={innerH} fill="transparent" onMouseMove={onMove} onMouseLeave={() => setHover(null)} />
+                <rect
+                  x={PAD.l}
+                  y={PAD.t}
+                  width={innerW}
+                  height={innerH}
+                  fill="transparent"
+                  style={{ touchAction: "pan-y" }}
+                  onPointerDown={onMove}
+                  onPointerMove={onMove}
+                  onPointerLeave={(e) => e.pointerType === "mouse" && setHover(null)}
+                />
               </svg>
             )}
             <AnimatePresence>
@@ -483,7 +516,7 @@ function LeadsOverTime({ series, className }: { series: { date: string; count: n
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.12 }}
                   className="pointer-events-none absolute z-10 rounded-xl bg-slate-900/95 dark:bg-white/95 text-white dark:text-slate-900 px-3 py-2 text-[11px] shadow-xl whitespace-nowrap"
-                  style={{ left: Math.min(Math.max(pts[hover][0] + 12, 12), width - 130), top: Math.max(pts[hover][1] - 52, 4) }}
+                  style={{ left: Math.max(8, Math.min(pts[hover][0] + 12, width - 138)), top: Math.max(pts[hover][1] - 52, 4) }}
                 >
                   <div className="font-extrabold text-sm tabular-nums">
                     {hv.count} lead{hv.count === 1 ? "" : "s"}
@@ -515,12 +548,18 @@ function PipelineFunnel({ pipeline }: { pipeline: CrmDashboardDTO["pipeline"] })
           </Link>
         }
       />
-      <div className="px-5 pb-5 flex flex-col gap-[2px]">
+      <div className="px-4 sm:px-5 pb-5 flex flex-col gap-[2px]">
         {stages.map((s, i) => {
           const share = s.count / max;
           const prev = i > 0 ? stages[i - 1].count : null;
           return (
-            <div key={s.id} className="relative" onMouseEnter={() => setHover(s.id)} onMouseLeave={() => setHover(null)}>
+            <div
+              key={s.id}
+              className="relative cursor-default"
+              onMouseEnter={() => setHover(s.id)}
+              onMouseLeave={() => setHover(null)}
+              onClick={() => setHover((h) => (h === s.id ? null : s.id))}
+            >
               <div className="flex items-center justify-between gap-2 text-[11px] mb-1">
                 <span className="flex items-center gap-1.5 min-w-0 font-semibold text-slate-700 dark:text-slate-200">
                   <span className={cn("w-1.5 h-1.5 rounded-full shrink-0", color(s.color).dot)} />
@@ -576,7 +615,7 @@ function BarListCard({
   return (
     <Card initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease: EASE_OUT, delay: 0.25 + i * 0.05 }}>
       <CardHeader title={title} subtitle={`${total.toLocaleString()} leads`} />
-      <div className="px-5 pb-5 flex flex-col gap-3.5">
+      <div className="px-4 sm:px-5 pb-5 flex flex-col gap-3.5">
         {rows.length === 0 && <div className="text-xs text-slate-400 py-6 text-center">{empty}</div>}
         {rows.map((r, idx) => {
           const label = (
@@ -638,8 +677,8 @@ function UpcomingCard({ items }: { items: CrmDashboardDTO["upcoming"] }) {
           const d = new Date(a.start);
           return (
             <motion.li key={a.id} {...listAnim(i)}>
-              <Link href={a.contactId ? `/crm/contacts/${a.contactId}` : "/crm/calendar"} className="group flex items-center gap-3 px-2 py-2 rounded-xl hover:bg-slate-50 dark:hover:bg-white/5 transition-colors">
-                <div className="w-11 shrink-0 rounded-xl bg-gradient-to-b from-blue-500 to-indigo-600 text-center py-1 text-white shadow-[0_6px_14px_-8px_rgba(37,99,235,0.9)] transition-transform group-hover:scale-105">
+              <Link href={a.contactId ? `/crm/contacts/${a.contactId}` : "/crm/calendar"} className="group flex items-center gap-3 px-2 py-2 pointer-coarse:py-2.5 rounded-xl hover:bg-slate-50 active:bg-slate-100 dark:hover:bg-white/5 dark:active:bg-white/[0.07] transition-colors">
+                <div className="w-11 shrink-0 rounded-xl bg-blue-600 text-center py-1 text-white shadow-sm transition-transform group-hover:scale-105">
                   <div className="text-[9px] font-bold uppercase opacity-80">{d.toLocaleDateString("en-US", { month: "short" })}</div>
                   <div className="text-sm font-extrabold leading-none">{d.getDate()}</div>
                 </div>
@@ -669,7 +708,7 @@ function TasksCard({ items }: { items: CrmDashboardDTO["tasks"] }) {
           const overdue = task.dueDate && new Date(task.dueDate) < new Date();
           return (
             <motion.li key={task.id} {...listAnim(i)}>
-              <Link href={`/crm/contacts/${task.contactId}`} className="flex items-start gap-3 px-2 py-2 rounded-xl hover:bg-slate-50 dark:hover:bg-white/5 transition-colors">
+              <Link href={`/crm/contacts/${task.contactId}`} className="flex items-start gap-3 px-2 py-2 pointer-coarse:py-2.5 rounded-xl hover:bg-slate-50 active:bg-slate-100 dark:hover:bg-white/5 dark:active:bg-white/[0.07] transition-colors">
                 <span className={cn("mt-0.5 w-7 h-7 rounded-lg flex items-center justify-center shrink-0", overdue ? "bg-rose-50 text-rose-600 dark:bg-rose-500/10" : "bg-slate-100 text-slate-500 dark:bg-white/5")}>
                   <ListTodo className="w-3.5 h-3.5" />
                 </span>
@@ -712,7 +751,7 @@ function RecentLeadsCard({ items }: { items: CrmDashboardDTO["recentLeads"] }) {
           const name = contactDisplayName(c);
           return (
             <motion.li key={c.id} {...listAnim(i)}>
-              <Link href={`/crm/contacts/${c.id}`} className="group flex items-center gap-3 px-2 py-2 rounded-xl hover:bg-slate-50 dark:hover:bg-white/5 transition-colors">
+              <Link href={`/crm/contacts/${c.id}`} className="group flex items-center gap-3 px-2 py-2 pointer-coarse:py-2.5 rounded-xl hover:bg-slate-50 active:bg-slate-100 dark:hover:bg-white/5 dark:active:bg-white/[0.07] transition-colors">
                 <Avatar name={name} size="sm" className="transition-transform group-hover:scale-110" />
                 <div className="min-w-0 flex-1">
                   <div className="text-xs font-bold text-slate-800 dark:text-white truncate">{name}</div>
@@ -736,21 +775,20 @@ function GettingStarted({ hasLists }: { hasLists: boolean }) {
     { icon: CalendarClock, title: "Book follow-ups", text: "Connect Google Calendar to sync meetings", href: "/crm/calendar", done: false },
   ];
   return (
-    <Card initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="relative overflow-hidden p-5 sm:p-6 bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 border-0 text-white">
-      <motion.span animate={{ y: [0, -14, 0] }} transition={{ duration: 8, repeat: Infinity }} className="absolute -right-10 -top-10 w-48 h-48 rounded-full bg-white/10 blur-xl" />
-      <span className="absolute right-10 bottom-4 w-14 h-14 rounded-2xl border-2 border-white/20 rotate-12" />
-      <div className="relative flex items-center gap-2 text-sm font-extrabold">
-        <Sparkles className="w-4 h-4" /> Welcome to Leads CRM
+    <Card initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="relative overflow-hidden p-5 sm:p-6 bg-blue-50 dark:bg-blue-500/10 border-blue-100 dark:border-blue-500/20">
+      <span className="absolute right-10 bottom-4 w-14 h-14 rounded-2xl border-2 border-blue-200/70 dark:border-blue-400/15 rotate-12" />
+      <div className="relative flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
+        <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400" /> Welcome to Leads CRM
       </div>
-      <p className="relative text-xs text-blue-100 mt-1">Four steps to get your sales process running:</p>
+      <p className="relative text-xs text-slate-600 dark:text-slate-300 mt-1">Four steps to get your sales process running:</p>
       <div className="relative grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 mt-4">
         {steps.map((s, i) => (
           <motion.div key={s.title} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 + i * 0.07 }} whileHover={{ y: -3 }}>
-            <Link href={s.href} className="rounded-2xl bg-white/10 hover:bg-white/15 transition-colors p-3.5 flex gap-3 h-full">
-              <span className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center shrink-0 text-xs font-extrabold">{s.done ? "✓" : i + 1}</span>
+            <Link href={s.href} className="rounded-2xl bg-white/80 hover:bg-white active:bg-slate-50 dark:bg-white/[0.04] dark:hover:bg-white/[0.07] dark:active:bg-white/[0.09] ring-1 ring-inset ring-blue-100 dark:ring-white/[0.08] transition-colors p-3.5 flex gap-3 h-full">
+              <span className={cn("w-8 h-8 rounded-xl flex items-center justify-center shrink-0 text-xs font-extrabold", s.done ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300" : "bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300")}>{s.done ? "✓" : i + 1}</span>
               <span className="min-w-0">
-                <span className="block text-xs font-bold">{s.title}</span>
-                <span className="block text-[11px] text-blue-100 mt-0.5">{s.text}</span>
+                <span className="block text-xs font-bold text-slate-800 dark:text-white">{s.title}</span>
+                <span className="block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{s.text}</span>
               </span>
             </Link>
           </motion.div>

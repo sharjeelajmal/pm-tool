@@ -149,8 +149,8 @@ export function AppointmentModal({
       footer={
         <>
           {appointment && (
-            <Button size="sm" variant="ghost" icon={Trash2} onClick={remove} className="mr-auto text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10">
-              Delete
+            <Button size="sm" variant="ghost" icon={Trash2} onClick={remove} aria-label="Delete appointment" className="mr-auto text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10">
+              <span className="hidden sm:inline">Delete</span>
             </Button>
           )}
           {appointment && status !== "showed" && (
@@ -163,7 +163,7 @@ export function AppointmentModal({
               No show
             </Button>
           )}
-          <Button size="sm" onClick={onClose}>
+          <Button size="sm" onClick={onClose} className="max-sm:hidden">
             Cancel
           </Button>
           <Button size="sm" variant="primary" loading={saving} disabled={!startDate} onClick={() => save()}>
@@ -209,6 +209,7 @@ export function AppointmentModal({
           <Field label="Status">
             <ChoiceChips
               size="sm"
+              className="pointer-coarse:[&>*]:h-10"
               value={status}
               onChange={setStatus}
               options={APPOINTMENT_STATUSES.map((s) => ({ value: s, label: APPOINTMENT_STATUS_LABELS[s], colorName: APPOINTMENT_STATUS_COLOR[s] }))}

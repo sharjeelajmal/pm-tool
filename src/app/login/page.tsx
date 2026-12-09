@@ -1,45 +1,142 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import * as React from "react";
+import { AnimatePresence, MotionConfig, motion, useAnimationControls, useReducedMotion } from "framer-motion";
+import { ArrowBigUp, ArrowRight, Building2, Check, CircleAlert, Eye, EyeOff, KeyRound, Loader2, UserRound, type LucideIcon } from "lucide-react";
 import { login } from "@/actions/auth";
-import { motion, AnimatePresence, Variants } from "framer-motion";
-import { Lock, User, KeyRound, Loader2, Eye, EyeOff } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { AuthBrandPanel, AuthMobileHero } from "@/components/auth/AuthBrand";
+import { cn } from "@/components/crm/ui";
 
-const containerVariants: Variants = {
-  hidden: { opacity: 0, y: 30 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: {
-      duration: 0.6,
-      ease: [0.22, 1, 0.36, 1] as [number, number, number, number],
-      staggerChildren: 0.1,
-    },
-  },
-};
+const EASE = [0.22, 1, 0.36, 1] as const;
 
-const itemVariants: Variants = {
-  hidden: { opacity: 0, y: 15 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: { duration: 0.5, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] },
-  },
-};
+type ErrorField = "username" | "password" | "both";
+
+function AuthField({
+  id,
+  label,
+  icon: Icon,
+  invalid,
+  trailing,
+  inputRef,
+  className,
+  ...inputProps
+}: React.InputHTMLAttributes<HTMLInputElement> & {
+  id: string;
+  label: string;
+  icon: LucideIcon;
+  invalid?: boolean;
+  trailing?: React.ReactNode;
+  inputRef?: React.Ref<HTMLInputElement>;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={id} className="pl-1 text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+        {label}
+      </label>
+      <div
+        className={cn(
+          "group relative flex items-center rounded-2xl bg-white ring-1 ring-inset transition-[box-shadow,background-color] duration-200 dark:bg-[#0F172A]",
+          invalid
+            ? "ring-rose-300 shadow-[0_0_0_4px_rgba(244,63,94,0.12)] dark:ring-rose-500/50"
+            : "ring-slate-200 hover:ring-slate-300 focus-within:ring-2 focus-within:ring-blue-500 focus-within:shadow-[0_0_0_4px_rgba(59,130,246,0.15)] dark:ring-white/10 dark:hover:ring-white/20 dark:focus-within:ring-blue-400"
+        )}
+      >
+        <Icon
+          aria-hidden
+          className={cn(
+            "pointer-events-none absolute left-4 h-[18px] w-[18px] transition-colors",
+            invalid ? "text-rose-400" : "text-slate-400 group-focus-within:text-blue-500 dark:text-slate-500 dark:group-focus-within:text-blue-400"
+          )}
+        />
+        <input
+          id={id}
+          ref={inputRef}
+          aria-invalid={invalid || undefined}
+          className={cn(
+            "h-14 w-full rounded-2xl bg-transparent pl-11 text-base font-medium text-slate-900 outline-none placeholder:font-normal placeholder:text-slate-400 lg:h-12 lg:text-[15px] dark:text-white dark:placeholder:text-slate-500",
+            "autofill:shadow-[inset_0_0_0_1000px_#fff] autofill:[-webkit-text-fill-color:#0f172a] dark:autofill:shadow-[inset_0_0_0_1000px_#0F172A] dark:autofill:[-webkit-text-fill-color:#fff]",
+            trailing ? "pr-14" : "pr-4",
+            className
+          )}
+          {...inputProps}
+        />
+        {trailing}
+      </div>
+    </div>
+  );
+}
+
+function WorkspaceHint() {
+  return (
+    <div className="flex items-center gap-3 rounded-2xl bg-white/80 px-3.5 py-3 ring-1 ring-slate-200/70 dark:bg-white/[0.03] dark:ring-white/[0.07]">
+      <div className="flex shrink-0 -space-x-2">
+        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-emerald-400 to-teal-500 text-white ring-2 ring-white dark:ring-[#0B1120]">
+          <UserRound className="h-4 w-4" />
+        </span>
+        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 text-white ring-2 ring-white dark:ring-[#0B1120]">
+          <Building2 className="h-4 w-4" />
+        </span>
+      </div>
+      <p className="text-[12.5px] leading-snug text-slate-500 dark:text-slate-400">
+        <span className="font-bold text-slate-700 dark:text-slate-200">Personal</span> and{" "}
+        <span className="font-bold text-slate-700 dark:text-slate-200">Business</span> accounts both sign in here — we&rsquo;ll open the right
+        workspace for you.
+      </p>
+    </div>
+  );
+}
 
 export default function LoginPage() {
-  const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
-  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const [errorField, setErrorField] = React.useState<ErrorField | null>(null);
+  const [isPending, startTransition] = React.useTransition();
+  const [success, setSuccess] = React.useState(false);
+  const [showPassword, setShowPassword] = React.useState(false);
+  const [capsLock, setCapsLock] = React.useState(false);
+  const usernameRef = React.useRef<HTMLInputElement>(null);
+  const passwordRef = React.useRef<HTMLInputElement>(null);
+  const shake = useAnimationControls();
+  const reduceMotion = useReducedMotion();
 
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+  const busy = isPending || success;
+
+  const fail = (message: string, field: ErrorField = "both") => {
+    setError(message);
+    setErrorField(field);
+    if (!reduceMotion) void shake.start({ x: [0, -12, 11, -8, 6, -3, 0], transition: { duration: 0.45, ease: "easeInOut" } });
+    const target = field === "username" ? usernameRef.current : passwordRef.current;
+    target?.focus();
+    target?.select();
+  };
+
+  const succeed = () => {
+    setSuccess(true);
+    // Full page load on purpose: the server picks the workspace from the fresh auth cookie.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.href = "/";
+  };
+
+  const clearError = () => {
+    if (error) {
+      setError(null);
+      setErrorField(null);
+    }
+  };
+
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (busy) return;
     setError(null);
+    setErrorField(null);
+
     const formData = new FormData(e.currentTarget);
     const username = (formData.get("username") as string) || "";
     const password = (formData.get("password") as string) || "";
-    
+
+    if (!username.trim()) return fail("Enter your username.", "username");
+    if (!password) return fail("Enter your password.", "password");
+
     startTransition(async () => {
       try {
         const res = await fetch("/api/auth/login", {
@@ -51,175 +148,222 @@ export default function LoginPage() {
         const data = await res.json().catch(() => ({}));
 
         if (!res.ok || !data.success) {
-          setError(data.error || "Invalid username or password");
+          fail(data.error || "Invalid username or password");
         } else {
-          window.location.href = "/";
+          succeed();
         }
       } catch {
         // Fallback to Server Action if direct API fetch fails
         try {
           const result = await login(formData);
           if (result?.error) {
-            setError(result.error);
+            fail(result.error);
           } else if (result?.success) {
-            window.location.href = "/";
+            succeed();
           }
         } catch {
-          setError("Network connection error. Please try again.");
+          fail("Network connection error. Please try again.");
         }
       }
     });
   };
 
+  // Enter in the username field moves on to the password (submits once both are filled).
+  const onUsernameKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter" && !passwordRef.current?.value) {
+      e.preventDefault();
+      passwordRef.current?.focus();
+    }
+  };
 
+  const trackCapsLock = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (typeof e.getModifierState === "function") setCapsLock(e.getModifierState("CapsLock"));
+  };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50/50 dark:bg-[#0B1120] px-4 pt-24 pb-4 sm:p-4 selection:bg-blue-500/30 overflow-hidden relative font-sans transition-colors duration-500">
-      
-      {/* Top Navigation / Controls */}
-      <div className="absolute top-4 right-4 sm:top-6 sm:right-6 z-50">
-        <ThemeToggle />
-      </div>
+    <MotionConfig reducedMotion="user">
+      <div className="relative min-h-dvh bg-[var(--app-bg)] font-sans text-slate-900 selection:bg-blue-500/25 lg:grid lg:h-dvh lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:overflow-hidden dark:text-slate-100">
+        <AuthBrandPanel />
 
-      {/* Modern Animated Background */}
-      <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden">
-        <div className="absolute top-1/4 left-1/4 w-[40vw] h-[40vw] rounded-full bg-blue-500/10 dark:bg-blue-500/5 blur-[100px] animate-pulse" style={{ animationDuration: '8s' }} />
-        <div className="absolute bottom-1/4 right-1/4 w-[35vw] h-[35vw] rounded-full bg-indigo-500/10 dark:bg-indigo-500/5 blur-[100px] animate-pulse" style={{ animationDuration: '12s', animationDelay: '2s' }} />
-        
-        {/* Subtle grid pattern overlay */}
-        <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDAiIGhlaWdodD0iNDAiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PGNpcmNsZSBjeD0iMSIgY3k9IjEiIHI9IjEiIGZpbGw9InJnYmEoMTQ4LCAxNjMsIDE4NCwgMC4xNSkiLz48L3N2Zz4=')] [mask-image:radial-gradient(ellipse_at_center,black_40%,transparent_80%)]" />
-        
-        {/* Floating animated shapes */}
-        <motion.div
-          animate={{ y: [0, -30, 0], rotate: [0, 10, 0] }}
-          transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}
-          className="absolute top-[15%] right-[15%] md:right-[25%] w-24 h-24 rounded-2xl bg-gradient-to-br from-blue-400/20 to-purple-500/20 backdrop-blur-3xl border border-white/20 dark:border-white/10 rotate-12"
-        />
-        
-        <motion.div
-          animate={{ y: [0, 40, 0], rotate: [0, -15, 0] }}
-          transition={{ duration: 8, repeat: Infinity, ease: "easeInOut", delay: 1 }}
-          className="absolute bottom-[15%] left-[15%] md:left-[25%] w-32 h-32 rounded-full bg-gradient-to-tr from-indigo-500/20 to-sky-400/20 backdrop-blur-3xl border border-white/20 dark:border-white/10"
-        />
-      </div>
+        <main className="relative flex min-h-dvh flex-col lg:h-full lg:min-h-0 lg:overflow-y-auto">
+          {/* Subtle canvas decoration (desktop form side) */}
+          <div aria-hidden className="pointer-events-none absolute inset-0 hidden overflow-hidden lg:block">
+            <div className="absolute inset-0 app-dot-grid [mask-image:radial-gradient(ellipse_at_top_right,black_10%,transparent_60%)]" />
+            <div className="absolute -right-24 -top-24 h-80 w-80 rounded-full bg-gradient-to-br from-blue-400/20 to-indigo-400/10 blur-3xl animate-float-slow dark:from-blue-500/10 dark:to-indigo-500/5" />
+          </div>
 
-      <motion.div 
-        variants={containerVariants}
-        initial="hidden"
-        animate="visible"
-        className="w-full max-w-[420px] relative z-10"
-      >
-        {/* Premium Glassmorphic Card */}
-        <div className="bg-white/70 dark:bg-[#0F172A]/70 backdrop-blur-2xl border border-white/40 dark:border-white/10 rounded-3xl shadow-2xl dark:shadow-[0_20px_60px_-15px_rgba(0,0,0,0.7)] p-8 sm:p-10">
-          
-          <motion.div variants={itemVariants} className="flex flex-col items-center mb-10">
-            <div className="relative mb-6">
-              <div className="absolute inset-0 bg-blue-500 blur-xl opacity-30 dark:opacity-40 rounded-full" />
-              <div className="relative w-16 h-16 bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-blue-600/20 dark:to-indigo-600/20 text-blue-600 dark:text-blue-400 rounded-2xl flex items-center justify-center shadow-inner border border-white/50 dark:border-white/10">
-                <Lock className="w-8 h-8 stroke-[1.5]" />
+          <div className="absolute right-4 top-[calc(var(--safe-top)+12px)] z-30 lg:right-6 lg:top-6">
+            <ThemeToggle />
+          </div>
+
+          <AuthMobileHero />
+
+          <div className="relative z-10 -mt-8 flex flex-1 flex-col rounded-t-[28px] bg-[var(--app-bg)] px-5 pt-7 shadow-[0_-16px_40px_-24px_rgba(15,23,42,0.45)] sm:px-8 lg:mt-0 lg:justify-center lg:rounded-none lg:bg-transparent lg:px-12 lg:py-12 lg:shadow-none xl:px-20">
+            <motion.div
+              initial={{ opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6, ease: EASE }}
+              className="mx-auto flex w-full max-w-[400px] flex-1 flex-col lg:flex-none"
+            >
+              <header>
+                <p className="hidden text-[12px] font-bold uppercase tracking-[0.16em] text-blue-600 lg:block dark:text-blue-400">Sign in</p>
+                <h1 className="text-[26px] font-extrabold leading-tight tracking-tight text-slate-900 lg:mt-2 lg:text-[32px] dark:text-white">Welcome back</h1>
+                <p className="mt-1.5 text-[14px] text-slate-500 dark:text-slate-400">Sign in to continue to your workspace.</p>
+              </header>
+
+              <div className="mt-5">
+                <WorkspaceHint />
               </div>
-            </div>
-            <h1 className="text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight text-center">
-              Welcome Back
-            </h1>
-            <p className="text-slate-500 dark:text-slate-400 mt-2 text-center text-sm font-medium">
-              Securely access your workspace
-            </p>
-          </motion.div>
 
-          <form onSubmit={handleSubmit} className="space-y-5">
-            <motion.div variants={itemVariants} className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-600 dark:text-slate-300 ml-1 uppercase tracking-wider">Username</label>
-              <div className="relative group">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400 dark:text-slate-500 group-focus-within:text-blue-500 dark:group-focus-within:text-blue-400 transition-colors">
-                  <User className="h-5 w-5" />
-                </div>
-                <input
-                  type="text"
-                  name="username"
-                  required
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  className="block w-full pl-11 pr-4 py-3.5 bg-white/50 dark:bg-[#0B1120]/50 border border-slate-200/80 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500/60 transition-all duration-300 font-medium"
-                  placeholder="Enter username"
-                  autoComplete="username"
-                />
-              </div>
-            </motion.div>
-
-            <motion.div variants={itemVariants} className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-600 dark:text-slate-300 ml-1 uppercase tracking-wider">Password</label>
-              <div className="relative group">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400 dark:text-slate-500 group-focus-within:text-blue-500 dark:group-focus-within:text-blue-400 transition-colors">
-                  <KeyRound className="h-5 w-5" />
-                </div>
-                <input
-                  type={showPassword ? "text" : "password"}
-                  name="password"
-                  required
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  className="block w-full pl-11 pr-12 py-3.5 bg-white/50 dark:bg-[#0B1120]/50 border border-slate-200/80 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500/60 transition-all duration-300 font-medium"
-                  placeholder="••••••••"
-                  autoComplete="current-password"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300 transition-colors focus:outline-none"
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                >
-                  {showPassword ? (
-                    <EyeOff className="h-5 w-5" />
-                  ) : (
-                    <Eye className="h-5 w-5" />
-                  )}
-                </button>
-              </div>
-            </motion.div>
-
-            <AnimatePresence mode="wait">
-              {error && (
-                <motion.div 
-                  initial={{ opacity: 0, y: -10, height: 0 }}
-                  animate={{ opacity: 1, y: 0, height: "auto" }}
-                  exit={{ opacity: 0, y: -10, height: 0 }}
-                  className="text-rose-500 dark:text-rose-400 text-sm font-semibold bg-rose-50/80 dark:bg-rose-500/10 border border-rose-200/80 dark:border-rose-500/20 rounded-xl p-3.5 text-center flex items-center justify-center gap-2"
-                >
-                  <div className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
-                  {error}
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            <motion.div variants={itemVariants} className="pt-2">
-              <button
-                type="submit"
-                disabled={isPending}
-                className="group relative w-full flex justify-center items-center py-3.5 px-4 rounded-xl text-sm font-bold text-white bg-blue-600 dark:bg-blue-600 hover:bg-blue-700 dark:hover:bg-blue-500 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 focus:ring-offset-white dark:focus:ring-offset-slate-900 transition-all duration-300 disabled:opacity-70 disabled:cursor-not-allowed shadow-[0_8px_20px_-6px_rgba(37,99,235,0.5)] hover:shadow-[0_12px_25px_-6px_rgba(37,99,235,0.6)] active:scale-[0.98] overflow-hidden"
+              <motion.form
+                animate={shake}
+                noValidate
+                onSubmit={handleSubmit}
+                aria-busy={isPending}
+                className="mt-6 flex flex-1 flex-col gap-4 lg:flex-none"
               >
-                {/* Shine effect */}
-                <div className="absolute inset-0 -translate-x-full group-hover:animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-white/20 to-transparent pointer-events-none" />
-                
-                {isPending ? (
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                ) : (
-                  "Authenticate"
-                )}
-              </button>
+                <AuthField
+                  id="username"
+                  name="username"
+                  label="Username"
+                  icon={UserRound}
+                  inputRef={usernameRef}
+                  type="text"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  enterKeyHint="next"
+                  autoFocus
+                  required
+                  placeholder="Enter your username"
+                  readOnly={busy}
+                  invalid={errorField === "username" || errorField === "both"}
+                  onChange={clearError}
+                  onKeyDown={onUsernameKeyDown}
+                />
+
+                <div className="flex flex-col gap-1.5">
+                  <AuthField
+                    id="password"
+                    name="password"
+                    label="Password"
+                    icon={KeyRound}
+                    inputRef={passwordRef}
+                    type={showPassword ? "text" : "password"}
+                    autoComplete="current-password"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    enterKeyHint="go"
+                    required
+                    placeholder="••••••••"
+                    readOnly={busy}
+                    invalid={errorField === "password" || errorField === "both"}
+                    onChange={clearError}
+                    onKeyDown={trackCapsLock}
+                    onKeyUp={trackCapsLock}
+                    onBlur={() => setCapsLock(false)}
+                    trailing={
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => setShowPassword((v) => !v)}
+                        aria-label={showPassword ? "Hide password" : "Show password"}
+                        aria-pressed={showPassword}
+                        className="absolute right-2 flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50 dark:hover:bg-white/10 dark:hover:text-slate-200 cursor-pointer"
+                      >
+                        <AnimatePresence mode="wait" initial={false}>
+                          <motion.span
+                            key={showPassword ? "hide" : "show"}
+                            initial={{ opacity: 0, scale: 0.7 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            exit={{ opacity: 0, scale: 0.7 }}
+                            transition={{ duration: 0.14 }}
+                          >
+                            {showPassword ? <EyeOff className="h-[18px] w-[18px]" /> : <Eye className="h-[18px] w-[18px]" />}
+                          </motion.span>
+                        </AnimatePresence>
+                      </button>
+                    }
+                  />
+                  <AnimatePresence initial={false}>
+                    {capsLock && (
+                      <motion.p
+                        key="caps"
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: "auto" }}
+                        exit={{ opacity: 0, height: 0 }}
+                        className="flex items-center gap-1.5 overflow-hidden pl-1 text-[12px] font-semibold text-amber-600 dark:text-amber-400"
+                      >
+                        <ArrowBigUp className="h-3.5 w-3.5" /> Caps Lock is on
+                      </motion.p>
+                    )}
+                  </AnimatePresence>
+                </div>
+
+                <AnimatePresence initial={false}>
+                  {error && (
+                    <motion.div
+                      key="error"
+                      role="alert"
+                      initial={{ opacity: 0, height: 0, y: -6 }}
+                      animate={{ opacity: 1, height: "auto", y: 0 }}
+                      exit={{ opacity: 0, height: 0, y: -6 }}
+                      transition={{ duration: 0.25, ease: EASE }}
+                      className="overflow-hidden"
+                    >
+                      <div className="flex items-start gap-2.5 rounded-2xl bg-rose-50 px-3.5 py-3 text-[13px] font-semibold text-rose-600 ring-1 ring-rose-200/80 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/20">
+                        <CircleAlert className="mt-px h-4 w-4 shrink-0" />
+                        <span>{error}</span>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                {/* Sticky on phones so the primary action is always in reach */}
+                <div className="sticky bottom-0 z-10 -mx-5 mt-auto bg-gradient-to-t from-[var(--app-bg)] from-70% to-transparent px-5 pt-4 pb-[calc(16px+var(--safe-bottom))] sm:-mx-8 sm:px-8 lg:static lg:mx-0 lg:mt-2 lg:bg-none lg:px-0 lg:pt-0 lg:pb-0">
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className={cn(
+                      "group relative flex h-14 w-full items-center justify-center overflow-hidden rounded-2xl text-[15px] font-bold text-white ring-1 ring-inset ring-white/15 transition-[transform,filter,box-shadow] duration-200 lg:h-12 cursor-pointer",
+                      "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/30 active:scale-[0.985] disabled:cursor-not-allowed",
+                      success
+                        ? "bg-gradient-to-r from-emerald-500 to-teal-500 shadow-[0_14px_30px_-12px_rgba(16,185,129,0.8)]"
+                        : "bg-gradient-to-r from-blue-600 to-indigo-600 shadow-[0_14px_30px_-12px_rgba(37,99,235,0.85)] hover:brightness-110 hover:shadow-[0_18px_36px_-12px_rgba(37,99,235,0.9)]"
+                    )}
+                  >
+                    <span
+                      aria-hidden
+                      className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-700 group-hover:translate-x-full"
+                    />
+                    <AnimatePresence mode="wait" initial={false}>
+                      {success ? (
+                        <motion.span key="ok" className="relative flex items-center gap-2" initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }}>
+                          <Check className="h-5 w-5" strokeWidth={3} /> Welcome back
+                        </motion.span>
+                      ) : isPending ? (
+                        <motion.span key="busy" className="relative flex items-center gap-2" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}>
+                          <Loader2 className="h-5 w-5 animate-spin" /> Signing in…
+                        </motion.span>
+                      ) : (
+                        <motion.span key="idle" className="relative flex items-center gap-2" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}>
+                          Sign in <ArrowRight className="h-[18px] w-[18px] transition-transform duration-200 group-hover:translate-x-0.5" />
+                        </motion.span>
+                      )}
+                    </AnimatePresence>
+                  </button>
+                </div>
+              </motion.form>
+
+              <p className="mt-6 pb-4 text-center text-[11.5px] font-medium text-slate-400 lg:mt-10 lg:pb-0 dark:text-slate-500">
+                Protected by secure authentication · Developed by <span className="font-semibold text-blue-500 dark:text-blue-400">Sharry</span>
+              </p>
             </motion.div>
-          </form>
-        </div>
-        
-        {/* Decorative elements below the card */}
-        <motion.div variants={itemVariants} className="mt-8 text-center">
-          <p className="text-xs text-slate-400 dark:text-slate-500 font-medium">
-            Protected by secure authentication • Developed by <span className="text-blue-500 dark:text-blue-400 font-semibold">Sharry</span>
-          </p>
-        </motion.div>
-      </motion.div>
-    </div>
+          </div>
+        </main>
+      </div>
+    </MotionConfig>
   );
 }

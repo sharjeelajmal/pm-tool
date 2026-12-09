@@ -4,6 +4,7 @@ import * as React from "react";
 import { CalendarPlus, Check, Kanban, Loader2, Maximize2, MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import {
   STANDARD_FIELDS,
+  contactDisplayName,
   type CrmContactDTO,
   type CrmContactInput,
   type CrmFieldDTO,
@@ -46,7 +47,7 @@ const INPUT_TYPE: Partial<Record<string, string>> = { phone: "tel", email: "emai
 const FIELD_INPUT: Partial<Record<FieldType, string>> = { number: "number", monetary: "number", date: "date", email: "email", url: "url", phone: "tel" };
 
 const cellInput =
-  "w-full h-9 px-3 bg-transparent outline-none text-[13px] text-slate-800 dark:text-slate-100 placeholder:text-slate-300 dark:placeholder:text-slate-600 focus:bg-blue-50/70 dark:focus:bg-blue-500/10 focus:ring-2 focus:ring-inset focus:ring-blue-500 disabled:cursor-not-allowed";
+  "w-full h-9 px-3 bg-transparent outline-none text-base sm:text-[13px] text-slate-800 dark:text-slate-100 placeholder:text-slate-300 dark:placeholder:text-slate-600 focus:bg-blue-50/70 dark:focus:bg-blue-500/10 focus:ring-2 focus:ring-inset focus:ring-blue-500 disabled:cursor-not-allowed";
 
 function focusCell(row: number, col: number) {
   const el = document.querySelector<HTMLElement>(`[data-sheet] [data-row="${row}"][data-col="${col}"]`);
@@ -317,13 +318,14 @@ export function LeadSheet({ contacts, loading, listId, onPatch, onCreate, onOpen
     <>
       <div className="flex items-center justify-between gap-3 mb-2 text-[11px] text-slate-500">
         <span>
-          Click any box to edit, changes save automatically. Type in the empty row to add a new lead.{" "}
-          <span className="hidden sm:inline">Enter / ↑ ↓ move between rows.</span>
+          <span className="pointer-coarse:hidden">Click</span>
+          <span className="hidden pointer-coarse:inline">Tap</span> any box to edit, changes save automatically. Type in the empty row to add a new lead.{" "}
+          <span className="hidden sm:inline pointer-coarse:hidden">Enter / ↑ ↓ move between rows.</span>
         </span>
         {loading && <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600" />}
       </div>
       <Card className="overflow-hidden">
-        <div data-sheet className="overflow-auto max-h-[70dvh]">
+        <div data-sheet className="overflow-auto overscroll-contain max-h-[65dvh] sm:max-h-[70dvh]">
           <table className="border-separate border-spacing-0 table-fixed text-left" style={{ width: totalWidth }}>
             <colgroup>
               <col style={{ width: 96 }} />
@@ -390,6 +392,7 @@ export function LeadSheet({ contacts, loading, listId, onPatch, onCreate, onOpen
                             <IconButton icon={Maximize2} label="Open lead profile" onClick={() => onOpen(contact)} className="w-7 h-7" />
                             <Menu
                               align="start"
+                              header={contactDisplayName(contact)}
                               trigger={(props) => <IconButton {...props} icon={MoreHorizontal} label="Row actions" className="w-7 h-7" />}
                               items={[
                                 { label: "Open profile", icon: Maximize2, onClick: () => onOpen(contact) },

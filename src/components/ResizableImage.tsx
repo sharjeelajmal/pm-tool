@@ -2,8 +2,59 @@
 
 import * as React from "react";
 import { NodeViewWrapper, ReactNodeViewRenderer, NodeViewProps } from "@tiptap/react";
-import { Node, mergeAttributes } from "@tiptap/core";
-import { AlignLeft, AlignCenter, AlignRight, Trash2 } from "lucide-react";
+import { Node, mergeAttributes, type CommandProps, type RawCommands } from "@tiptap/core";
+import { AlignCenter, AlignLeft, AlignRight, Trash2, type LucideIcon } from "lucide-react";
+import { cn } from "@/components/crm/ui";
+
+type Direction = "left" | "right";
+
+const SIZE_PRESETS = ["25%", "50%", "75%", "100%"] as const;
+const ALIGNS: { value: "left" | "center" | "right"; label: string; icon: LucideIcon }[] = [
+  { value: "left", label: "Align left", icon: AlignLeft },
+  { value: "center", label: "Align center", icon: AlignCenter },
+  { value: "right", label: "Align right", icon: AlignRight },
+];
+
+const MIN_WIDTH = 120;
+const MAX_WIDTH = 1200;
+
+function ControlButton({
+  active,
+  danger,
+  label,
+  onClick,
+  children,
+  className,
+}: {
+  active?: boolean;
+  danger?: boolean;
+  label: string;
+  onClick: () => void;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      aria-pressed={active}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onClick}
+      className={cn(
+        "inline-flex h-8 min-w-8 items-center justify-center rounded-lg px-1.5 text-[11px] font-bold tabular-nums transition-colors cursor-pointer pointer-coarse:h-9 pointer-coarse:min-w-9",
+        danger
+          ? "text-rose-300 hover:bg-rose-500/20 hover:text-rose-200"
+          : active
+          ? "bg-white text-slate-900 shadow-sm"
+          : "text-slate-200 hover:bg-white/15 hover:text-white",
+        className
+      )}
+    >
+      {children}
+    </button>
+  );
+}
 
 export function ResizableImageComponent({ node, updateAttributes, selected, deleteNode }: NodeViewProps) {
   const containerRef = React.useRef<HTMLDivElement>(null);
@@ -13,168 +64,143 @@ export function ResizableImageComponent({ node, updateAttributes, selected, dele
 
   const src = node.attrs.src;
   const alt = node.attrs.alt || "";
-  const align = node.attrs.align || "center";
-  const rawWidth = node.attrs.width || "100%";
+  const align: "left" | "center" | "right" = node.attrs.align || "center";
+  const rawWidth: string = node.attrs.width || "100%";
 
-  const handleMouseDown = (e: React.MouseEvent, direction: "left" | "right") => {
+  // Pointer events: works with mouse, pen and touch.
+  const startResize = (e: React.PointerEvent, direction: Direction) => {
     e.preventDefault();
     e.stopPropagation();
 
     const startX = e.clientX;
     const targetElement = containerRef.current?.querySelector("img");
     const startWidth = targetElement ? targetElement.getBoundingClientRect().width : 300;
+    const factor = direction === "right" ? 1 : -1;
+    const widthAt = (clientX: number) => Math.round(Math.max(MIN_WIDTH, Math.min(startWidth + (clientX - startX) * factor, MAX_WIDTH)));
 
     setIsDragging(true);
 
-    const onMouseMove = (moveEvent: MouseEvent) => {
-      const deltaX = moveEvent.clientX - startX;
-      const factor = direction === "right" ? 1 : -1;
-      const newWidth = Math.max(120, Math.min(startWidth + deltaX * factor, 1200));
-      setDragWidth(newWidth);
-    };
-
-    const onMouseUp = (upEvent: MouseEvent) => {
-      window.removeEventListener("mousemove", onMouseMove);
-      window.removeEventListener("mouseup", onMouseUp);
-
-      const deltaX = upEvent.clientX - startX;
-      const factor = direction === "right" ? 1 : -1;
-      const finalWidth = Math.round(Math.max(120, Math.min(startWidth + deltaX * factor, 1200)));
-
+    const onMove = (moveEvent: PointerEvent) => setDragWidth(widthAt(moveEvent.clientX));
+    const onUp = (upEvent: PointerEvent) => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
       setIsDragging(false);
       setDragWidth(null);
-      updateAttributes({ width: `${finalWidth}px` });
+      updateAttributes({ width: `${widthAt(upEvent.clientX)}px` });
     };
 
-    window.addEventListener("mousemove", onMouseMove);
-    window.addEventListener("mouseup", onMouseUp);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
   };
 
   const currentDisplayWidth = dragWidth !== null ? `${dragWidth}px` : rawWidth;
-
-  const getAlignClass = () => {
-    if (align === "left") return "mr-auto ml-0";
-    if (align === "right") return "ml-auto mr-0";
-    return "mx-auto";
-  };
-
+  const alignClass = align === "left" ? "mr-auto ml-0" : align === "right" ? "ml-auto mr-0" : "mx-auto";
   const showControls = selected || isHovered || isDragging;
+
+  const handle = (direction: Direction, position: string, cursor: string) => (
+    <span
+      aria-hidden
+      onPointerDown={(e) => startResize(e, direction)}
+      className={cn("absolute z-20 flex h-7 w-7 items-center justify-center touch-none", position, cursor)}
+    >
+      <span className="h-3.5 w-3.5 rounded-full border-2 border-blue-500 bg-white shadow-[0_2px_6px_rgba(15,23,42,0.35)] transition-transform hover:scale-125" />
+    </span>
+  );
 
   return (
     <NodeViewWrapper
       ref={containerRef}
-      className={`my-3 select-none flex flex-col ${getAlignClass()} transition-all`}
+      className={cn("my-4 flex select-none flex-col", alignClass)}
       style={{ width: currentDisplayWidth, maxWidth: "100%" }}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
-      <div className="relative group w-full">
-        {showControls && (
-          <div className="absolute -top-10 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 px-2 py-1 bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur-md rounded-lg shadow-lg border border-slate-200 dark:border-white/10 text-xs text-slate-700 dark:text-slate-200 animate-in fade-in zoom-in-95 duration-150">
-            <button
-              type="button"
-              onClick={() => updateAttributes({ width: "25%" })}
-              className={`px-1.5 py-0.5 rounded text-[10px] font-bold transition-colors ${rawWidth === "25%" ? "bg-blue-600 text-white" : "hover:bg-slate-100 dark:hover:bg-white/10"}`}
-            >
-              25%
-            </button>
-            <button
-              type="button"
-              onClick={() => updateAttributes({ width: "50%" })}
-              className={`px-1.5 py-0.5 rounded text-[10px] font-bold transition-colors ${rawWidth === "50%" ? "bg-blue-600 text-white" : "hover:bg-slate-100 dark:hover:bg-white/10"}`}
-            >
-              50%
-            </button>
-            <button
-              type="button"
-              onClick={() => updateAttributes({ width: "75%" })}
-              className={`px-1.5 py-0.5 rounded text-[10px] font-bold transition-colors ${rawWidth === "75%" ? "bg-blue-600 text-white" : "hover:bg-slate-100 dark:hover:bg-white/10"}`}
-            >
-              75%
-            </button>
-            <button
-              type="button"
-              onClick={() => updateAttributes({ width: "100%" })}
-              className={`px-1.5 py-0.5 rounded text-[10px] font-bold transition-colors ${rawWidth === "100%" ? "bg-blue-600 text-white" : "hover:bg-slate-100 dark:hover:bg-white/10"}`}
-            >
-              100%
-            </button>
-            <div className="w-[1px] h-3 bg-slate-200 dark:bg-white/10 mx-0.5" />
-            <button
-              type="button"
-              onClick={() => updateAttributes({ align: "left" })}
-              className={`p-1 rounded transition-colors ${align === "left" ? "bg-blue-600 text-white" : "hover:bg-slate-100 dark:hover:bg-white/10"}`}
-              title="Align Left"
-            >
-              <AlignLeft className="w-3 h-3" />
-            </button>
-            <button
-              type="button"
-              onClick={() => updateAttributes({ align: "center" })}
-              className={`p-1 rounded transition-colors ${align === "center" ? "bg-blue-600 text-white" : "hover:bg-slate-100 dark:hover:bg-white/10"}`}
-              title="Align Center"
-            >
-              <AlignCenter className="w-3 h-3" />
-            </button>
-            <button
-              type="button"
-              onClick={() => updateAttributes({ align: "right" })}
-              className={`p-1 rounded transition-colors ${align === "right" ? "bg-blue-600 text-white" : "hover:bg-slate-100 dark:hover:bg-white/10"}`}
-              title="Align Right"
-            >
-              <AlignRight className="w-3 h-3" />
-            </button>
-            <div className="w-[1px] h-3 bg-slate-200 dark:bg-white/10 mx-0.5" />
-            <button
-              type="button"
-              onClick={() => deleteNode()}
-              className="p-1 rounded text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
-              title="Delete Image"
-            >
-              <Trash2 className="w-3 h-3" />
-            </button>
-          </div>
-        )}
-
+      <div className="group relative w-full">
         <div
-          className={`relative rounded-xl overflow-visible transition-all duration-150 ${
+          className={cn(
+            "relative rounded-xl transition-shadow duration-150",
             showControls
-              ? "ring-2 ring-[#0D99FF] ring-offset-2 ring-offset-transparent shadow-lg"
-              : "border border-transparent"
-          }`}
+              ? "ring-2 ring-blue-500 ring-offset-2 ring-offset-white shadow-[0_18px_40px_-18px_rgba(37,99,235,0.55)] dark:ring-offset-[#0F172A]"
+              : "ring-1 ring-transparent"
+          )}
         >
+          {/* eslint-disable-next-line @next/next/no-img-element -- user-uploaded media inside the editor, sized by the node */}
           <img
             src={src}
             alt={alt}
             draggable={false}
-            className="w-full h-auto object-contain rounded-xl block pointer-events-auto"
+            className="pointer-events-auto block h-auto w-full rounded-xl object-contain"
             style={{ maxHeight: "75vh" }}
           />
 
           {showControls && (
             <>
+              {/* Floating control bar inside the image */}
               <div
-                onMouseDown={(e) => handleMouseDown(e, "left")}
-                className="absolute -top-1.5 -left-1.5 w-3.5 h-3.5 bg-white border-2 border-[#0D99FF] rounded-[3px] shadow-sm z-20 cursor-nwse-resize hover:scale-125 transition-transform"
-              />
-              <div
-                onMouseDown={(e) => handleMouseDown(e, "right")}
-                className="absolute -top-1.5 -right-1.5 w-3.5 h-3.5 bg-white border-2 border-[#0D99FF] rounded-[3px] shadow-sm z-20 cursor-nesw-resize hover:scale-125 transition-transform"
-              />
-              <div
-                onMouseDown={(e) => handleMouseDown(e, "left")}
-                className="absolute -bottom-1.5 -left-1.5 w-3.5 h-3.5 bg-white border-2 border-[#0D99FF] rounded-[3px] shadow-sm z-20 cursor-nesw-resize hover:scale-125 transition-transform"
-              />
-              <div
-                onMouseDown={(e) => handleMouseDown(e, "right")}
-                className="absolute -bottom-1.5 -right-1.5 w-3.5 h-3.5 bg-white border-2 border-[#0D99FF] rounded-[3px] shadow-sm z-20 cursor-nwse-resize hover:scale-125 transition-transform"
-              />
+                className={cn(
+                  "absolute top-2 z-30 flex w-max items-center gap-0.5 rounded-xl bg-slate-900/85 p-1 text-white shadow-[0_12px_28px_-12px_rgba(15,23,42,0.7)] ring-1 ring-white/10 backdrop-blur-md",
+                  "animate-[crm-pop_0.25s_cubic-bezier(0.22,1,0.36,1)_both]",
+                  align === "left" ? "left-2" : align === "right" ? "right-2" : "left-1/2 -translate-x-1/2"
+                )}
+              >
+                {SIZE_PRESETS.map((size) => (
+                  <ControlButton key={size} label={`Width ${size}`} active={rawWidth === size} onClick={() => updateAttributes({ width: size })}>
+                    {size}
+                  </ControlButton>
+                ))}
+                <span aria-hidden className="mx-0.5 h-4 w-px bg-white/20" />
+                {ALIGNS.map((a) => (
+                  <ControlButton key={a.value} label={a.label} active={align === a.value} onClick={() => updateAttributes({ align: a.value })}>
+                    <a.icon className="h-3.5 w-3.5" />
+                  </ControlButton>
+                ))}
+                <span aria-hidden className="mx-0.5 h-4 w-px bg-white/20" />
+                <ControlButton label="Delete image" danger onClick={() => deleteNode()}>
+                  <Trash2 className="h-3.5 w-3.5" />
+                </ControlButton>
+              </div>
+
+              {/* Resize handles: corners + side grips */}
+              {handle("left", "-top-3.5 -left-3.5", "cursor-nwse-resize")}
+              {handle("right", "-top-3.5 -right-3.5", "cursor-nesw-resize")}
+              {handle("left", "-bottom-3.5 -left-3.5", "cursor-nesw-resize")}
+              {handle("right", "-bottom-3.5 -right-3.5", "cursor-nwse-resize")}
+              <span
+                aria-hidden
+                onPointerDown={(e) => startResize(e, "left")}
+                className="absolute -left-3 top-1/2 z-20 flex h-12 w-6 -translate-y-1/2 cursor-ew-resize touch-none items-center justify-center"
+              >
+                <span className="h-9 w-1.5 rounded-full bg-blue-500 shadow ring-2 ring-white dark:ring-[#0F172A]" />
+              </span>
+              <span
+                aria-hidden
+                onPointerDown={(e) => startResize(e, "right")}
+                className="absolute -right-3 top-1/2 z-20 flex h-12 w-6 -translate-y-1/2 cursor-ew-resize touch-none items-center justify-center"
+              >
+                <span className="h-9 w-1.5 rounded-full bg-blue-500 shadow ring-2 ring-white dark:ring-[#0F172A]" />
+              </span>
+
+              {isDragging && dragWidth !== null && (
+                <span className="absolute bottom-2 left-1/2 z-30 -translate-x-1/2 rounded-full bg-slate-900/85 px-2.5 py-1 font-mono text-[11px] font-bold tabular-nums text-white backdrop-blur">
+                  {dragWidth}px
+                </span>
+              )}
             </>
           )}
         </div>
       </div>
     </NodeViewWrapper>
   );
+}
+
+interface SetImageOptions {
+  src: string;
+  alt?: string;
+  title?: string;
+  width?: string;
+  align?: string;
 }
 
 export const ResizableImageExtension = Node.create({
@@ -232,15 +258,15 @@ export const ResizableImageExtension = Node.create({
   },
 
   addCommands() {
+    // `setImage` isn't part of TipTap's built-in command typings here, hence the cast.
     return {
       setImage:
-        (options: { src: string; alt?: string; title?: string; width?: string; align?: string }) =>
-        ({ commands }: any) => {
-          return commands.insertContent({
+        (options: SetImageOptions) =>
+        ({ commands }: CommandProps) =>
+          commands.insertContent({
             type: this.name,
             attrs: options,
-          });
-        },
-    } as any;
+          }),
+    } as unknown as Partial<RawCommands>;
   },
 });

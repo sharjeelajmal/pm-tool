@@ -120,11 +120,11 @@ export function PipelineEditorModal({
       footer={
         <>
           {pipeline && pipelines.length > 1 && (
-            <Button size="sm" variant="ghost" icon={Trash2} onClick={deletePipeline} className="mr-auto text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10">
-              Delete pipeline
+            <Button size="sm" variant="ghost" icon={Trash2} onClick={deletePipeline} aria-label="Delete pipeline" className="mr-auto text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10">
+              <span className="hidden sm:inline">Delete pipeline</span>
             </Button>
           )}
-          <Button size="sm" onClick={onClose}>
+          <Button size="sm" onClick={onClose} className="max-sm:hidden">
             Cancel
           </Button>
           <Button size="sm" variant="primary" loading={saving} disabled={!valid} onClick={save}>
@@ -141,23 +141,42 @@ export function PipelineEditorModal({
         <div className="flex flex-col gap-2">
           <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Stages</div>
           {stages.map((stage, index) => (
-            <div key={stage.key} className="flex items-center gap-2 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.02] p-2">
-              <div className="flex flex-col">
-                <button type="button" onClick={() => move(index, -1)} disabled={index === 0} className="text-slate-400 hover:text-slate-700 disabled:opacity-30 cursor-pointer" aria-label="Move up">
-                  <ArrowUp className="w-3.5 h-3.5" />
+            // Phones: [color · name · delete] on one line, [order · type] on the next.
+            <div key={stage.key} className="flex flex-wrap sm:flex-nowrap items-center gap-2 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.02] p-2">
+              <div className="order-3 sm:order-none flex sm:flex-col gap-1 sm:gap-0">
+                <button
+                  type="button"
+                  onClick={() => move(index, -1)}
+                  disabled={index === 0}
+                  className="w-10 h-10 sm:w-auto sm:h-auto rounded-lg ring-1 ring-slate-200 dark:ring-white/10 sm:ring-0 flex items-center justify-center text-slate-400 hover:text-slate-700 active:bg-slate-100 dark:active:bg-white/10 disabled:opacity-30 cursor-pointer"
+                  aria-label="Move up"
+                >
+                  <ArrowUp className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                 </button>
-                <button type="button" onClick={() => move(index, 1)} disabled={index === stages.length - 1} className="text-slate-400 hover:text-slate-700 disabled:opacity-30 cursor-pointer" aria-label="Move down">
-                  <ArrowDown className="w-3.5 h-3.5" />
+                <button
+                  type="button"
+                  onClick={() => move(index, 1)}
+                  disabled={index === stages.length - 1}
+                  className="w-10 h-10 sm:w-auto sm:h-auto rounded-lg ring-1 ring-slate-200 dark:ring-white/10 sm:ring-0 flex items-center justify-center text-slate-400 hover:text-slate-700 active:bg-slate-100 dark:active:bg-white/10 disabled:opacity-30 cursor-pointer"
+                  aria-label="Move down"
+                >
+                  <ArrowDown className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                 </button>
               </div>
               <Popover
                 width={196}
+                title="Stage color"
                 trigger={(props) => (
-                  <button {...props} type="button" className={cn("w-6 h-6 rounded-full shrink-0 cursor-pointer ring-2 ring-white dark:ring-[#0F172A] shadow", color(stage.color).dot)} aria-label="Stage color" />
+                  <button
+                    {...props}
+                    type="button"
+                    className={cn("order-1 sm:order-none relative w-6 h-6 rounded-full shrink-0 cursor-pointer ring-2 ring-white dark:ring-[#0F172A] shadow after:absolute after:-inset-2 after:content-['']", color(stage.color).dot)}
+                    aria-label="Stage color"
+                  />
                 )}
               >
                 {(close) => (
-                  <div className="grid grid-cols-6 gap-2 p-2">
+                  <div className="grid grid-cols-6 gap-2 p-2 place-items-center">
                     {COLOR_NAMES.map((c) => (
                       <button
                         key={c}
@@ -166,14 +185,14 @@ export function PipelineEditorModal({
                           patch(stage.key, { color: c });
                           close();
                         }}
-                        className={cn("w-6 h-6 rounded-full cursor-pointer", color(c).dot, stage.color === c && "ring-2 ring-offset-2 ring-slate-900 dark:ring-white dark:ring-offset-[#111a2e]")}
+                        className={cn("w-6 h-6 pointer-coarse:w-9 pointer-coarse:h-9 rounded-full cursor-pointer", color(c).dot, stage.color === c && "ring-2 ring-offset-2 ring-slate-900 dark:ring-white dark:ring-offset-[#111a2e]")}
                         aria-label={c}
                       />
                     ))}
                   </div>
                 )}
               </Popover>
-              <Input value={stage.name} onChange={(e) => patch(stage.key, { name: e.target.value })} className="h-9 flex-1" placeholder="Stage name" />
+              <Input value={stage.name} onChange={(e) => patch(stage.key, { name: e.target.value })} className="order-1 sm:order-none h-10 sm:h-9 flex-1 basis-[55%] sm:basis-auto min-w-0" placeholder="Stage name" />
               <Dropdown
                 size="sm"
                 width={150}
@@ -184,17 +203,24 @@ export function PipelineEditorModal({
                   { value: "won", label: "Won", dot: "bg-emerald-500", description: "Marks deals won" },
                   { value: "lost", label: "Lost", dot: "bg-rose-500", description: "Marks deals lost" },
                 ]}
-                className="w-28 h-9"
+                className="order-4 sm:order-none flex-1 sm:flex-none sm:w-28 h-10 sm:h-9"
                 label="Stage type"
               />
-              <IconButton icon={Trash2} label="Delete stage" tone="danger" disabled={stages.length <= 1} onClick={() => removeStage(stage)} />
+              <IconButton
+                icon={Trash2}
+                label="Delete stage"
+                tone="danger"
+                disabled={stages.length <= 1}
+                onClick={() => removeStage(stage)}
+                className="order-2 sm:order-none pointer-coarse:w-10 pointer-coarse:h-10"
+              />
             </div>
           ))}
           <Button
             size="sm"
             variant="soft"
             icon={Plus}
-            className="self-start"
+            className="self-start pointer-coarse:h-10 pointer-coarse:px-4"
             onClick={() => setStages((list) => [...list, { name: "", color: COLOR_NAMES[(list.length + 2) % COLOR_NAMES.length], kind: "open", key: nextKey() }])}
           >
             Add stage
@@ -215,7 +241,7 @@ export function PipelineEditorModal({
                     value={moveTo[s.id] || keptWithIds[0]?.id || ""}
                     onChange={(v) => setMoveTo((m) => ({ ...m, [s.id]: v }))}
                     options={keptWithIds.length ? keptWithIds.map((k) => ({ value: k.id || "", label: k.name, dot: color(k.color).dot })) : [{ value: "", label: "First stage" }]}
-                    className="sm:w-56 h-9"
+                    className="sm:w-56 h-10 sm:h-9"
                     label="Destination stage"
                   />
                 </div>

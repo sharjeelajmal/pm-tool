@@ -4,68 +4,83 @@ import * as React from "react";
 import { useTheme } from "next-themes";
 import { motion, AnimatePresence } from "framer-motion";
 import { Sun, Moon } from "lucide-react";
+import { SPRING, cn, useMounted } from "@/components/crm/ui";
 
-export function ThemeToggle() {
-  const { theme, setTheme, resolvedTheme } = useTheme();
-  const [mounted, setMounted] = React.useState(false);
-
-  React.useEffect(() => {
-    setMounted(true);
-  }, []);
+/**
+ * Light/dark switch: a pill track (sky by day, night sky after dark) with a sliding knob.
+ * 40px tall, so it's a comfortable touch target.
+ */
+export function ThemeToggle({ className }: { className?: string } = {}) {
+  const mounted = useMounted();
+  const { resolvedTheme, setTheme } = useTheme();
 
   if (!mounted) {
-    return (
-      <div className="w-14 h-8 rounded-full bg-slate-200 dark:bg-navy-900 border border-slate-300 dark:border-navy-800 animate-pulse" />
-    );
+    return <span aria-hidden className={cn("inline-block h-10 w-[68px] shrink-0 rounded-full bg-slate-200/80 animate-pulse dark:bg-white/10", className)} />;
   }
 
-  const currentTheme = theme === "system" ? resolvedTheme : theme;
-  const isDark = currentTheme === "dark";
+  const isDark = resolvedTheme === "dark";
+  const label = isDark ? "Switch to light mode" : "Switch to dark mode";
 
   return (
     <button
+      type="button"
+      role="switch"
+      aria-checked={isDark}
+      aria-label={label}
+      title={label}
       onClick={() => setTheme(isDark ? "light" : "dark")}
-      className="relative w-14 h-8 rounded-full bg-slate-200 dark:bg-navy-950 border border-slate-350 dark:border-tealAccent/20 p-1 flex items-center cursor-pointer transition-colors duration-500 focus:outline-none focus:ring-2 focus:ring-teal-500/30 overflow-hidden"
-      aria-label="Toggle Theme"
+      className={cn(
+        "group relative inline-flex h-10 w-[68px] shrink-0 items-center overflow-hidden rounded-full p-1 ring-1 ring-inset cursor-pointer",
+        "transition-[background-color,box-shadow] duration-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/60",
+        isDark
+          ? "bg-gradient-to-r from-[#1e1b4b] to-[#0f172a] ring-white/10 shadow-[inset_0_1px_3px_rgba(0,0,0,0.5)]"
+          : "bg-gradient-to-r from-sky-100 to-amber-50 ring-slate-200 shadow-[inset_0_1px_2px_rgba(15,23,42,0.08)]",
+        className
+      )}
     >
-      {/* Visual background guide icons */}
-      <div className="absolute inset-0 flex justify-between items-center px-2 pointer-events-none text-slate-400 dark:text-navy-600">
-        <Sun className="w-3 h-3" />
-        <Moon className="w-3 h-3" />
-      </div>
-
-      {/* Animated toggle handle (pill knob) */}
-      <motion.div
-        animate={{ x: isDark ? 24 : 0 }}
-        transition={{ type: "spring", stiffness: 400, damping: 25 }}
-        className="w-6 h-6 rounded-full bg-white dark:bg-tealAccent shadow-md flex items-center justify-center z-10"
-      >
-        <AnimatePresence mode="wait" initial={false}>
+      {/* Track decoration: stars at night, a soft sun glow by day */}
+      <span aria-hidden className="pointer-events-none absolute inset-0">
+        <AnimatePresence initial={false}>
           {isDark ? (
-            <motion.div
-              key="moon"
-              initial={{ rotate: -90, opacity: 0, scale: 0.7 }}
-              animate={{ rotate: 0, opacity: 1, scale: 1 }}
-              exit={{ rotate: 90, opacity: 0, scale: 0.7 }}
-              transition={{ duration: 0.25, ease: "easeInOut" }}
-              className="flex items-center justify-center"
-            >
-              <Moon className="w-3.5 h-3.5 fill-navy-950 text-navy-950" />
-            </motion.div>
+            <motion.span key="stars" className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }}>
+              <span className="absolute left-[14px] top-[11px] h-[3px] w-[3px] rounded-full bg-white/80" />
+              <span className="absolute left-[24px] top-[22px] h-[2px] w-[2px] rounded-full bg-white/60" />
+              <span className="absolute left-[9px] top-[25px] h-[2px] w-[2px] rounded-full bg-white/50" />
+            </motion.span>
           ) : (
-            <motion.div
-              key="sun"
-              initial={{ rotate: 90, opacity: 0, scale: 0.7 }}
-              animate={{ rotate: 0, opacity: 1, scale: 1 }}
-              exit={{ rotate: -90, opacity: 0, scale: 0.7 }}
-              transition={{ duration: 0.25, ease: "easeInOut" }}
-              className="flex items-center justify-center"
-            >
-              <Sun className="w-3.5 h-3.5 text-slate-700 stroke-[2.5]" />
-            </motion.div>
+            <motion.span
+              key="glow"
+              className="absolute right-[10px] top-1/2 h-5 w-5 -translate-y-1/2 rounded-full bg-amber-200/70 blur-[6px]"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.4 }}
+            />
           )}
         </AnimatePresence>
-      </motion.div>
+      </span>
+
+      <motion.span
+        animate={{ x: isDark ? 28 : 0 }}
+        transition={SPRING}
+        className={cn(
+          "relative z-10 flex h-8 w-8 items-center justify-center rounded-full shadow-[0_4px_10px_-2px_rgba(15,23,42,0.35)]",
+          isDark ? "bg-gradient-to-br from-slate-700 to-slate-800 ring-1 ring-white/15" : "bg-white ring-1 ring-black/5"
+        )}
+      >
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.span
+            key={isDark ? "moon" : "sun"}
+            initial={{ rotate: -90, scale: 0.6, opacity: 0 }}
+            animate={{ rotate: 0, scale: 1, opacity: 1 }}
+            exit={{ rotate: 90, scale: 0.6, opacity: 0 }}
+            transition={{ duration: 0.22 }}
+            className="flex items-center justify-center"
+          >
+            {isDark ? <Moon className="h-4 w-4 fill-indigo-200 text-indigo-200" /> : <Sun className="h-4 w-4 text-amber-500" strokeWidth={2.4} />}
+          </motion.span>
+        </AnimatePresence>
+      </motion.span>
     </button>
   );
 }

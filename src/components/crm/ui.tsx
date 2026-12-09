@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, animate, motion, type HTMLMotionProps } from "framer-motion";
+import { AnimatePresence, animate, motion, useDragControls, type HTMLMotionProps, type PanInfo } from "framer-motion";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import { Check, ChevronDown, CircleCheck, CircleX, Info, Loader2, Search, X, type LucideIcon } from "lucide-react";
@@ -20,6 +20,41 @@ export function useMounted() {
   return React.useSyncExternalStore(noopSubscribe, () => true, () => false);
 }
 
+// Live CSS media query (false on the server and during hydration).
+export function useMediaQuery(query: string) {
+  const subscribe = React.useCallback(
+    (onChange: () => void) => {
+      const mql = window.matchMedia(query);
+      mql.addEventListener("change", onChange);
+      return () => mql.removeEventListener("change", onChange);
+    },
+    [query]
+  );
+  return React.useSyncExternalStore(subscribe, () => window.matchMedia(query).matches, () => false);
+}
+
+/** Phone-sized screens (< 640px): popovers, menus and dropdowns open as bottom sheets there. */
+export function useIsPhone() {
+  return useMediaQuery("(max-width: 639px)");
+}
+
+const SheetContext = React.createContext(false);
+
+/** True inside a popover that is currently rendered as a mobile bottom sheet. */
+export function useInSheet() {
+  return React.useContext(SheetContext);
+}
+
+const SHEET_SPRING = { type: "spring", stiffness: 380, damping: 38 } as const;
+
+function SheetHandle() {
+  return (
+    <div className="pt-2.5 pb-1 flex justify-center shrink-0">
+      <span className="w-10 h-1.5 rounded-full bg-slate-300 dark:bg-white/20" />
+    </div>
+  );
+}
+
 export const SPRING = { type: "spring", stiffness: 420, damping: 34 } as const;
 export const EASE_OUT = [0.22, 1, 0.36, 1] as const;
 
@@ -29,13 +64,13 @@ export const EASE_OUT = [0.22, 1, 0.36, 1] as const;
 
 const BUTTON_VARIANTS = {
   primary:
-    "text-white bg-gradient-to-b from-blue-500 to-blue-600 hover:from-blue-500 hover:to-blue-700 shadow-[0_8px_20px_-8px_rgba(37,99,235,0.7)] ring-1 ring-inset ring-white/15",
+    "text-white bg-blue-600 hover:bg-blue-700 shadow-[0_1px_2px_rgba(15,23,42,0.12),0_8px_20px_-10px_rgba(37,99,235,0.7)]",
   secondary:
     "bg-white dark:bg-white/[0.04] text-slate-700 dark:text-slate-200 border border-slate-200/90 dark:border-white/10 hover:border-slate-300 dark:hover:border-white/20 hover:bg-slate-50 dark:hover:bg-white/[0.07] shadow-sm",
   ghost: "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10",
-  danger: "text-white bg-gradient-to-b from-rose-500 to-rose-600 hover:to-rose-700 shadow-[0_8px_20px_-8px_rgba(225,29,72,0.7)]",
+  danger: "text-white bg-rose-600 hover:bg-rose-700 shadow-[0_1px_2px_rgba(15,23,42,0.12),0_8px_20px_-10px_rgba(225,29,72,0.6)]",
   soft: "bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-500/10 dark:text-blue-300 dark:hover:bg-blue-500/20",
-  success: "text-white bg-gradient-to-b from-emerald-500 to-emerald-600 hover:to-emerald-700 shadow-[0_8px_20px_-8px_rgba(5,150,105,0.7)]",
+  success: "text-white bg-emerald-600 hover:bg-emerald-700 shadow-[0_1px_2px_rgba(15,23,42,0.12),0_8px_20px_-10px_rgba(5,150,105,0.6)]",
 } as const;
 
 const BUTTON_SIZES = {
@@ -112,8 +147,9 @@ export const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(f
 /* Form controls                                                      */
 /* ------------------------------------------------------------------ */
 
+// Text is 16px below sm so iOS doesn't zoom into focused inputs.
 export const controlClass =
-  "w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0B1120]/60 text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-4 focus:ring-blue-500/15 focus:border-blue-500 transition-[border-color,box-shadow,background-color] duration-200 hover:border-slate-300 dark:hover:border-white/20 disabled:opacity-60";
+  "w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0B1120]/60 text-base sm:text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-4 focus:ring-blue-500/15 focus:border-blue-500 transition-[border-color,box-shadow,background-color] duration-200 hover:border-slate-300 dark:hover:border-white/20 disabled:opacity-60";
 
 export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(function Input(
   { className, ...props },
@@ -178,7 +214,8 @@ export function Checkbox({
         onChange(!checked);
       }}
       className={cn(
-        "relative w-[18px] h-[18px] rounded-[6px] border-2 flex items-center justify-center shrink-0 cursor-pointer transition-all duration-200 active:scale-90",
+        // The ::after pseudo-element widens the tap target to ~40px without changing layout.
+        "relative w-[18px] h-[18px] rounded-[6px] border-2 flex items-center justify-center shrink-0 cursor-pointer transition-all duration-200 active:scale-90 after:absolute after:-inset-[11px] after:content-['']",
         state === "off"
           ? "border-slate-300 dark:border-white/20 bg-white dark:bg-transparent hover:border-blue-400"
           : "border-blue-600 bg-blue-600 shadow-[0_4px_10px_-4px_rgba(37,99,235,0.8)]",
@@ -206,8 +243,8 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
       aria-label={label}
       onClick={() => onChange(!checked)}
       className={cn(
-        "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors duration-300 cursor-pointer",
-        checked ? "bg-gradient-to-r from-blue-500 to-indigo-500 justify-end" : "bg-slate-300 dark:bg-white/15 justify-start"
+        "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors duration-300 cursor-pointer after:absolute after:-inset-2 after:content-['']",
+        checked ? "bg-blue-600 justify-end" : "bg-slate-300 dark:bg-white/15 justify-start"
       )}
     >
       <motion.span layout transition={SPRING} className="h-5 w-5 rounded-full bg-white shadow-md" />
@@ -250,7 +287,7 @@ export function Segmented<T extends string>({
             onClick={() => onChange(opt.value)}
             className={cn(
               "relative inline-flex items-center gap-1.5 rounded-lg font-semibold cursor-pointer whitespace-nowrap transition-colors duration-200",
-              size === "sm" ? "px-2.5 py-1 text-[11px]" : "px-3 py-1.5 text-xs",
+              size === "sm" ? "px-2.5 py-1 text-[11px] pointer-coarse:py-1.5" : "px-3 py-1.5 text-xs pointer-coarse:py-2",
               active ? "text-slate-900 dark:text-white" : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white"
             )}
           >
@@ -350,20 +387,21 @@ export function Badge({
   );
 }
 
-const AVATAR_GRADIENTS: Record<string, string> = {
-  slate: "from-slate-400 to-slate-500",
-  blue: "from-blue-500 to-indigo-500",
-  sky: "from-sky-400 to-blue-500",
-  indigo: "from-indigo-500 to-violet-500",
-  violet: "from-violet-500 to-fuchsia-500",
-  pink: "from-pink-500 to-rose-500",
-  rose: "from-rose-500 to-orange-500",
-  orange: "from-orange-500 to-amber-500",
-  amber: "from-amber-400 to-orange-500",
-  lime: "from-lime-400 to-emerald-500",
-  emerald: "from-emerald-400 to-teal-500",
-  teal: "from-teal-400 to-cyan-500",
-  cyan: "from-cyan-400 to-blue-500",
+/** Solid avatar colours (one flat colour per person — no gradients). */
+const AVATAR_SOLID: Record<string, string> = {
+  slate: "bg-slate-500",
+  blue: "bg-blue-600",
+  sky: "bg-sky-600",
+  indigo: "bg-indigo-600",
+  violet: "bg-violet-600",
+  pink: "bg-pink-600",
+  rose: "bg-rose-600",
+  orange: "bg-orange-600",
+  amber: "bg-amber-600",
+  lime: "bg-lime-600",
+  emerald: "bg-emerald-600",
+  teal: "bg-teal-600",
+  cyan: "bg-cyan-600",
 };
 
 export function Avatar({
@@ -385,8 +423,8 @@ export function Avatar({
     <span
       title={title ?? name}
       className={cn(
-        "inline-flex items-center justify-center rounded-full font-bold text-white shrink-0 bg-gradient-to-br shadow-sm ring-2 ring-white/70 dark:ring-white/10",
-        AVATAR_GRADIENTS[key] || AVATAR_GRADIENTS.blue,
+        "inline-flex items-center justify-center rounded-full font-bold text-white shrink-0 shadow-sm ring-2 ring-white/70 dark:ring-white/10",
+        AVATAR_SOLID[key] || AVATAR_SOLID.blue,
         sizes[size],
         className
       )}
@@ -452,13 +490,11 @@ export function EmptyState({
     >
       <div className="relative w-24 h-24 mb-5">
         <span className="absolute inset-0 rounded-full bg-blue-500/10 animate-ping [animation-duration:3s]" />
-        <span className="absolute inset-2 rounded-full bg-gradient-to-br from-blue-500/15 to-violet-500/15" />
-        <span className="absolute inset-5 rounded-2xl rotate-12 bg-gradient-to-br from-blue-500 to-indigo-600 shadow-[0_12px_30px_-10px_rgba(37,99,235,0.8)]" />
+        <span className="absolute inset-2 rounded-full bg-blue-50 dark:bg-blue-500/10" />
+        <span className="absolute inset-5 rounded-2xl rotate-6 bg-blue-600 shadow-[0_10px_24px_-12px_rgba(37,99,235,0.8)]" />
         <span className="absolute inset-5 rounded-2xl flex items-center justify-center">
           <Icon className="w-7 h-7 text-white" />
         </span>
-        <span className="absolute -right-1 top-3 w-3 h-3 rounded-full bg-amber-400 crm-float" />
-        <span className="absolute left-0 bottom-3 w-2 h-2 rounded-full bg-emerald-400 crm-float [animation-delay:-5s]" />
       </div>
       <h3 className="text-sm font-bold text-slate-800 dark:text-white">{title}</h3>
       {description && <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm">{description}</p>}
@@ -493,6 +529,8 @@ export function HScroll({
   drag = true,
   ignoreDragFrom,
   step = 0.8,
+  scrollerClassName,
+  scrollerRef,
 }: {
   children: React.ReactNode;
   className?: string;
@@ -502,8 +540,19 @@ export function HScroll({
   drag?: boolean;
   ignoreDragFrom?: string;
   step?: number;
+  /** Extra classes for the scrolling element itself (e.g. scroll-snap, height). */
+  scrollerClassName?: string;
+  /** Receives the scrolling element (e.g. to sync tabs with the scroll position). */
+  scrollerRef?: (el: HTMLDivElement | null) => void;
 }) {
   const ref = React.useRef<HTMLDivElement>(null);
+  const setScroller = React.useCallback(
+    (el: HTMLDivElement | null) => {
+      ref.current = el;
+      scrollerRef?.(el);
+    },
+    [scrollerRef]
+  );
   const [edges, setEdges] = React.useState({ left: false, right: false });
   const dragState = React.useRef<{ x: number; left: number; moved: boolean } | null>(null);
 
@@ -591,12 +640,12 @@ export function HScroll({
   return (
     <div className={cn("relative group/hs min-w-0", className)}>
       <div
-        ref={ref}
+        ref={setScroller}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
-        className={cn("overflow-x-auto no-scrollbar overscroll-x-contain", drag && "md:cursor-grab md:active:cursor-grabbing", mask)}
+        className={cn("overflow-x-auto no-scrollbar overscroll-x-contain", drag && "md:cursor-grab md:active:cursor-grabbing", mask, scrollerClassName)}
       >
         <div className={cn("flex w-max min-w-full", innerClassName)}>{children}</div>
       </div>
@@ -658,27 +707,32 @@ function useEscape(open: boolean, onClose: () => void) {
 
 type Placement = { top: number; left: number; width: number; maxHeight: number; above: boolean };
 
-// Positions a portal panel next to its trigger, flipping above when there's no room below.
-function useAnchor(open: boolean, close: () => void, opts: { align: "start" | "end"; width?: number; matchWidth?: boolean }) {
+// Positions a portal panel next to its trigger, flipping above when there's no room below and
+// always keeping it inside the viewport. Sheets (phones) skip positioning entirely.
+function useAnchor(open: boolean, close: () => void, opts: { align: "start" | "end"; width?: number; matchWidth?: boolean; sheet?: boolean }) {
   const triggerRef = React.useRef<HTMLButtonElement>(null);
   const panelRef = React.useRef<HTMLDivElement>(null);
   const [placement, setPlacement] = React.useState<Placement | null>(null);
 
   React.useLayoutEffect(() => {
-    if (!open || !triggerRef.current) return;
+    if (!open || opts.sheet || !triggerRef.current) return;
     const rect = triggerRef.current.getBoundingClientRect();
-    const width = opts.matchWidth ? Math.max(rect.width, opts.width || 0) : opts.width || 220;
-    const panelHeight = panelRef.current?.offsetHeight || 0;
     const margin = 8;
+    const wanted = opts.matchWidth ? Math.max(rect.width, opts.width || 0) : opts.width || 220;
+    const width = Math.min(wanted, window.innerWidth - margin * 2);
+    const panelHeight = panelRef.current?.offsetHeight || 0;
     let left = opts.align === "end" ? rect.right - width : rect.left;
     left = Math.max(margin, Math.min(left, window.innerWidth - width - margin));
     const spaceBelow = window.innerHeight - rect.bottom - margin;
     const spaceAbove = rect.top - margin;
     const above = panelHeight > spaceBelow && spaceAbove > spaceBelow;
-    const maxHeight = Math.max(180, (above ? spaceAbove : spaceBelow) - 8);
-    const top = above ? Math.max(margin, rect.top - 6 - Math.min(panelHeight, maxHeight)) : rect.bottom + 6;
+    const room = (above ? spaceAbove : spaceBelow) - 8;
+    const maxHeight = Math.max(Math.min(180, window.innerHeight - margin * 2), room);
+    const top = above
+      ? Math.max(margin, rect.top - 6 - Math.min(panelHeight, maxHeight))
+      : Math.min(rect.bottom + 6, window.innerHeight - margin - Math.min(panelHeight, maxHeight));
     setPlacement({ top, left, width, maxHeight, above });
-  }, [open, opts.align, opts.width, opts.matchWidth]);
+  }, [open, opts.align, opts.width, opts.matchWidth, opts.sheet]);
 
   React.useEffect(() => {
     if (!open) return;
@@ -692,6 +746,8 @@ function useAnchor(open: boolean, close: () => void, opts: { align: "start" | "e
       close();
     };
     document.addEventListener("mousedown", onDown);
+    // A sheet covers the page, and the on-screen keyboard resizes the window: keep it open.
+    if (opts.sheet) return () => document.removeEventListener("mousedown", onDown);
     window.addEventListener("resize", close);
     window.addEventListener("scroll", onScroll, true);
     return () => {
@@ -699,13 +755,13 @@ function useAnchor(open: boolean, close: () => void, opts: { align: "start" | "e
       window.removeEventListener("resize", close);
       window.removeEventListener("scroll", onScroll, true);
     };
-  }, [open, close]);
+  }, [open, close, opts.sheet]);
 
   return { triggerRef, panelRef, placement };
 }
 
 const panelClass =
-  "fixed z-[140] overflow-y-auto rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white/95 dark:bg-[#131c31]/95 backdrop-blur-xl shadow-[0_24px_48px_-16px_rgba(15,23,42,0.28)] dark:shadow-[0_24px_48px_-16px_rgba(0,0,0,0.7)] font-sans";
+  "fixed z-[140] overflow-y-auto overscroll-contain rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white/95 dark:bg-[#131c31]/95 backdrop-blur-xl shadow-[0_24px_48px_-16px_rgba(15,23,42,0.28)] dark:shadow-[0_24px_48px_-16px_rgba(0,0,0,0.7)] font-sans";
 
 function AnchoredPanel({
   open,
@@ -713,15 +769,66 @@ function AnchoredPanel({
   panelRef,
   className,
   children,
+  sheet,
+  title,
+  onClose,
 }: {
   open: boolean;
   placement: Placement | null;
   panelRef: React.RefObject<HTMLDivElement | null>;
   className?: string;
   children: React.ReactNode;
+  /** Render as a bottom sheet (phones) instead of a panel anchored to the trigger. */
+  sheet?: boolean;
+  title?: React.ReactNode;
+  onClose?: () => void;
 }) {
   const mounted = useMounted();
+  const dragControls = useDragControls();
   if (!mounted) return null;
+  if (sheet) {
+    return createPortal(
+      <AnimatePresence>
+        {open && (
+          <div className="fixed inset-0 z-[140] flex items-end font-sans" role="dialog" aria-modal="true">
+            <motion.div
+              className="absolute inset-0 bg-slate-900/40 dark:bg-black/60 backdrop-blur-[2px] cursor-pointer"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={onClose}
+            />
+            <motion.div
+              ref={panelRef}
+              drag="y"
+              dragListener={false}
+              dragControls={dragControls}
+              dragConstraints={{ top: 0, bottom: 0 }}
+              dragElastic={{ top: 0, bottom: 0.6 }}
+              onDragEnd={(_: unknown, info: PanInfo) => {
+                if (info.offset.y > 100 || info.velocity.y > 600) onClose?.();
+              }}
+              initial={{ y: "100%" }}
+              animate={{ y: 0 }}
+              exit={{ y: "100%" }}
+              transition={SHEET_SPRING}
+              onClick={(e) => e.stopPropagation()}
+              className="relative w-full max-h-[85dvh] flex flex-col rounded-t-[28px] bg-white dark:bg-[#0F172A] ring-1 ring-slate-200/70 dark:ring-white/10 shadow-[0_-24px_60px_-20px_rgba(15,23,42,0.5)]"
+            >
+              <div className="touch-none cursor-grab active:cursor-grabbing" onPointerDown={(e) => dragControls.start(e)}>
+                <SheetHandle />
+                {title && <div className="px-5 pt-1 pb-2 text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500 truncate">{title}</div>}
+              </div>
+              <SheetContext.Provider value>
+                <div className={cn("flex-1 min-h-0 overflow-y-auto overscroll-contain p-2", className, "pb-[calc(12px+var(--safe-bottom,0px))]")}>{children}</div>
+              </SheetContext.Provider>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>,
+      document.body
+    );
+  }
   return createPortal(
     <AnimatePresence>
       {open && (
@@ -757,16 +864,24 @@ export function Popover({
   align = "start",
   width = 220,
   className,
+  title,
+  sheet,
 }: {
   trigger: (props: TriggerProps) => React.ReactNode;
   children: (close: () => void) => React.ReactNode;
   align?: "start" | "end";
   width?: number;
   className?: string;
+  /** Heading shown when the popover opens as a bottom sheet on phones. */
+  title?: React.ReactNode;
+  /** Force (true) or prevent (false) the bottom-sheet presentation. Default: phones only. */
+  sheet?: boolean;
 }) {
+  const isPhone = useIsPhone();
+  const asSheet = sheet ?? isPhone;
   const [open, setOpen] = React.useState(false);
   const close = React.useCallback(() => setOpen(false), []);
-  const { triggerRef, panelRef, placement } = useAnchor(open, close, { align, width });
+  const { triggerRef, panelRef, placement } = useAnchor(open, close, { align, width, sheet: asSheet });
   useEscape(open, close);
 
   return (
@@ -779,7 +894,7 @@ export function Popover({
           setOpen((v) => !v);
         },
       })}
-      <AnchoredPanel open={open} placement={placement} panelRef={panelRef} className={cn("p-1.5", className)}>
+      <AnchoredPanel open={open} placement={placement} panelRef={panelRef} className={cn("p-1.5", className)} sheet={asSheet} title={title} onClose={close}>
         {children(close)}
       </AnchoredPanel>
     </>
@@ -802,25 +917,30 @@ export function Menu({
   align = "end",
   width = 210,
   header,
+  sheet,
 }: {
   trigger: (props: TriggerProps) => React.ReactNode;
   items: (MenuItem | "divider")[];
   align?: "start" | "end";
   width?: number;
   header?: string;
+  /** Force (true) or prevent (false) the bottom-sheet presentation. Default: phones only. */
+  sheet?: boolean;
 }) {
+  const isPhone = useIsPhone();
+  const asSheet = sheet ?? isPhone;
   return (
-    <Popover trigger={trigger} align={align} width={width}>
+    <Popover trigger={trigger} align={align} width={width} title={header} sheet={asSheet}>
       {(close) => (
         <motion.div className="flex flex-col" initial="hidden" animate="show" variants={listVariants}>
-          {header && <div className="px-2.5 pt-1.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">{header}</div>}
+          {header && !asSheet && <div className="px-2.5 pt-1.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">{header}</div>}
           {items.map((item, i) =>
             item === "divider" ? (
               <div key={`d${i}`} className="my-1 border-t border-slate-100 dark:border-white/5" />
             ) : (
               <motion.button
                 variants={itemVariants}
-                key={item.label}
+                key={`${item.label}-${i}`}
                 type="button"
                 disabled={item.disabled}
                 onClick={() => {
@@ -828,17 +948,18 @@ export function Menu({
                   item.onClick();
                 }}
                 className={cn(
-                  "group flex items-center gap-2.5 w-full text-left px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40",
+                  "group flex items-center gap-2.5 w-full text-left rounded-xl font-semibold transition-colors cursor-pointer disabled:opacity-40",
+                  asSheet ? "min-h-12 px-3 text-[15px] gap-3" : "px-2.5 py-2 text-xs pointer-coarse:py-2.5 pointer-coarse:text-[13px]",
                   item.danger
                     ? "text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/10"
                     : item.active
                     ? "text-blue-700 bg-blue-50 dark:text-blue-300 dark:bg-blue-500/15"
-                    : "text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-white/5"
+                    : "text-slate-700 hover:bg-slate-100 active:bg-slate-100 dark:text-slate-200 dark:hover:bg-white/5 dark:active:bg-white/5"
                 )}
               >
-                {item.icon && <item.icon className="w-3.5 h-3.5 shrink-0 transition-transform group-hover:scale-110" />}
+                {item.icon && <item.icon className={cn("shrink-0 transition-transform group-hover:scale-110", asSheet ? "w-[18px] h-[18px]" : "w-3.5 h-3.5")} />}
                 <span className="flex-1 truncate">{item.label}</span>
-                {item.active && <Check className="w-3.5 h-3.5" />}
+                {item.active && <Check className={asSheet ? "w-4 h-4" : "w-3.5 h-3.5"} />}
                 {item.hint && <span className="text-[10px] text-slate-400">{item.hint}</span>}
               </motion.button>
             )
@@ -905,11 +1026,12 @@ export function Dropdown<T extends string>({
   label?: string;
   renderTrigger?: (selected: DropdownOption<T> | undefined, open: boolean) => React.ReactNode;
 }) {
+  const asSheet = useIsPhone();
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
   const [active, setActive] = React.useState(0);
   const close = React.useCallback(() => setOpen(false), []);
-  const { triggerRef, panelRef, placement } = useAnchor(open, close, { align, width: width || 200, matchWidth: !width });
+  const { triggerRef, panelRef, placement } = useAnchor(open, close, { align, width: width || 200, matchWidth: !width, sheet: asSheet });
   const listRef = React.useRef<HTMLDivElement>(null);
   const showSearch = searchable ?? options.length > 8;
   const selected = options.find((o) => o.value === value);
@@ -997,26 +1119,38 @@ export function Dropdown<T extends string>({
           </>
         )}
       </button>
-      <AnchoredPanel open={open} placement={placement} panelRef={panelRef} className="flex flex-col">
+      <AnchoredPanel
+        open={open}
+        placement={placement}
+        panelRef={panelRef}
+        className={asSheet ? "p-0" : "flex flex-col"}
+        sheet={asSheet}
+        title={label || placeholder}
+        onClose={close}
+      >
         <div onKeyDown={onKeyDown}>
           {showSearch && (
-            <div className="p-2 border-b border-slate-100 dark:border-white/5 bg-slate-50/60 dark:bg-white/[0.02] sticky top-0 z-10">
+            <div className={cn("p-2 border-b border-slate-100 dark:border-white/5 sticky top-0 z-10", asSheet ? "bg-white dark:bg-[#0F172A] px-3" : "bg-slate-50/60 dark:bg-white/[0.02]")}>
               <div className="relative">
                 <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
                 <input
-                  autoFocus
+                  // On phones the keyboard would cover half the sheet: let people tap into search.
+                  autoFocus={!asSheet}
                   value={query}
                   onChange={(e) => {
                     setQuery(e.target.value);
                     setActive(0);
                   }}
                   placeholder="Search…"
-                  className="w-full h-8 pl-8 pr-2 text-xs rounded-lg bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-white/10 text-slate-800 dark:text-slate-200 placeholder:text-slate-400 outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500"
+                  className={cn(
+                    "w-full pl-8 pr-2 rounded-lg bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-white/10 text-slate-800 dark:text-slate-200 placeholder:text-slate-400 outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500",
+                    asSheet ? "h-11 text-base rounded-xl dark:bg-white/[0.04]" : "h-8 text-base sm:text-xs"
+                  )}
                 />
               </div>
             </div>
           )}
-          <div ref={listRef} role="listbox" className="p-1.5 flex flex-col gap-0.5">
+          <div ref={listRef} role="listbox" className={cn("flex flex-col gap-0.5", asSheet ? "p-2" : "p-1.5")}>
             {filtered.map((opt, i) => {
               const isSelected = opt.value === value;
               return (
@@ -1033,7 +1167,8 @@ export function Dropdown<T extends string>({
                   onMouseEnter={() => setActive(i)}
                   onClick={() => choose(opt)}
                   className={cn(
-                    "relative w-full text-left px-2.5 py-2 rounded-xl flex items-center gap-2.5 text-xs font-semibold cursor-pointer transition-colors disabled:opacity-40",
+                    "relative w-full text-left rounded-xl flex items-center gap-2.5 font-semibold cursor-pointer transition-colors disabled:opacity-40",
+                    asSheet ? "min-h-12 px-3 py-2 text-[15px] gap-3" : "px-2.5 py-2 text-xs pointer-coarse:py-2.5 pointer-coarse:text-[13px]",
                     isSelected
                       ? "bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300"
                       : i === active
@@ -1096,8 +1231,33 @@ export function Modal({
   bodyClassName?: string;
 }) {
   const mounted = useMounted();
+  const isPhone = useIsPhone();
+  const dragControls = useDragControls();
   useEscape(open, onClose);
   if (!mounted) return null;
+
+  // Phones: a bottom sheet that slides up and can be dragged down to dismiss.
+  const motionProps = isPhone
+    ? {
+        initial: { y: "100%" },
+        animate: { y: 0 },
+        exit: { y: "100%", transition: { duration: 0.22, ease: EASE_OUT } },
+        transition: SHEET_SPRING,
+        drag: "y" as const,
+        dragListener: false,
+        dragControls,
+        dragConstraints: { top: 0, bottom: 0 },
+        dragElastic: { top: 0, bottom: 0.6 },
+        onDragEnd: (_: unknown, info: PanInfo) => {
+          if (info.offset.y > 120 || info.velocity.y > 600) onClose();
+        },
+      }
+    : {
+        initial: { opacity: 0, y: 40, scale: 0.97 },
+        animate: { opacity: 1, y: 0, scale: 1 },
+        exit: { opacity: 0, y: 24, scale: 0.98, transition: { duration: 0.16 } },
+        transition: SPRING,
+      };
 
   return createPortal(
     <AnimatePresence>
@@ -1113,23 +1273,29 @@ export function Modal({
           <motion.div
             role="dialog"
             aria-modal="true"
-            initial={{ opacity: 0, y: 40, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 24, scale: 0.98, transition: { duration: 0.16 } }}
-            transition={SPRING}
+            {...motionProps}
             className={cn(
-              "relative w-full flex flex-col max-h-[92dvh] overflow-hidden bg-white dark:bg-[#0F172A] border border-slate-200/70 dark:border-white/10 shadow-[0_40px_80px_-24px_rgba(15,23,42,0.45)] rounded-t-3xl sm:rounded-3xl",
+              "relative w-full flex flex-col max-h-[92dvh] overflow-hidden bg-white dark:bg-[#0F172A] border border-slate-200/70 dark:border-white/10 shadow-[0_40px_80px_-24px_rgba(15,23,42,0.45)] rounded-t-[28px] sm:rounded-3xl",
               MODAL_SIZES[size]
             )}
           >
-            <div className="pointer-events-none absolute -top-24 -right-16 w-64 h-64 rounded-full bg-gradient-to-br from-blue-500/15 to-violet-500/10 blur-3xl" />
-            <div className="relative flex items-start gap-3 px-5 sm:px-6 pt-5 pb-4 border-b border-slate-100 dark:border-white/5">
+            {isPhone && (
+              <div className="relative touch-none cursor-grab active:cursor-grabbing" onPointerDown={(e) => dragControls.start(e)}>
+                <SheetHandle />
+              </div>
+            )}
+            <div
+              className="relative flex items-start gap-3 px-5 sm:px-6 pt-2 sm:pt-5 pb-4 border-b border-slate-100 dark:border-white/5 max-sm:touch-none"
+              onPointerDown={(e) => {
+                if (isPhone && !(e.target as HTMLElement).closest("button, a, input, textarea")) dragControls.start(e);
+              }}
+            >
               {Icon && (
                 <motion.div
                   initial={{ scale: 0.5, rotate: -20, opacity: 0 }}
                   animate={{ scale: 1, rotate: 0, opacity: 1 }}
                   transition={{ ...SPRING, delay: 0.05 }}
-                  className="w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shrink-0 shadow-[0_10px_24px_-10px_rgba(37,99,235,0.9)]"
+                  className="w-10 h-10 rounded-2xl bg-blue-600 flex items-center justify-center shrink-0 shadow-[0_8px_20px_-10px_rgba(37,99,235,0.8)]"
                 >
                   <Icon className="w-5 h-5 text-white" />
                 </motion.div>
@@ -1138,11 +1304,21 @@ export function Modal({
                 <h2 className="text-base font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">{title}</h2>
                 {description && <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{description}</p>}
               </div>
-              <IconButton icon={X} label="Close" onClick={onClose} className="-mr-1 -mt-1" />
+              <IconButton icon={X} label="Close" onClick={onClose} className="-mr-1 -mt-1 max-sm:w-9 max-sm:h-9 max-sm:rounded-full max-sm:bg-slate-100 dark:max-sm:bg-white/[0.06]" />
             </div>
-            <div className={cn("relative flex-1 overflow-y-auto px-5 sm:px-6 py-5", bodyClassName)}>{children}</div>
+            <div
+              className={cn(
+                "relative flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 sm:px-6 py-5",
+                !footer && "pb-[calc(20px+var(--safe-bottom,0px))] sm:pb-5",
+                bodyClassName
+              )}
+            >
+              {children}
+            </div>
             {footer && (
-              <div className="relative flex items-center justify-end gap-2 px-5 sm:px-6 py-3.5 border-t border-slate-100 dark:border-white/5 bg-slate-50/80 dark:bg-white/[0.02]">
+              // Sticky footer (outside the scroll area). On phones the buttons grow to touch size
+              // and the last (primary) action stretches.
+              <div className="relative flex flex-wrap items-center justify-end gap-2 px-5 sm:px-6 pt-3 pb-[calc(12px+var(--safe-bottom,0px))] sm:py-3.5 border-t border-slate-100 dark:border-white/5 bg-slate-50/80 dark:bg-white/[0.02] max-sm:[&>*]:h-11 max-sm:[&>*]:rounded-xl max-sm:[&>*]:text-sm max-sm:[&>*:last-child]:flex-1">
                 {footer}
               </div>
             )}
@@ -1233,7 +1409,8 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
       </Modal>
       {mounted &&
         createPortal(
-          <div className="fixed z-[160] bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 md:left-auto md:right-6 md:translate-x-0 flex flex-col gap-2 items-center md:items-end pointer-events-none font-sans">
+          // Below lg the app shows a floating tab bar: keep toasts just above it.
+          <div className="fixed z-[160] bottom-[calc(var(--app-bottom-space,5rem)+4px)] lg:bottom-6 inset-x-4 lg:inset-x-auto lg:right-6 flex flex-col gap-2 items-center lg:items-end pointer-events-none font-sans">
             <AnimatePresence>
               {toasts.map((t) => {
                 const s = TOAST_STYLE[t.kind];

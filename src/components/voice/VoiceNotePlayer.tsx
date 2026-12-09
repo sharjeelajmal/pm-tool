@@ -1,17 +1,23 @@
 "use client";
 
 import * as React from "react";
-import { Play, Pause, Trash2, Mic, Download, Gauge, Link2, Loader2, Check, X, MoreVertical } from "lucide-react";
+import { motion, useReducedMotion } from "framer-motion";
+import { Check, Download, EllipsisVertical, Gauge, Link2, Loader2, Mic, Pause, Play, Trash2, X } from "lucide-react";
 import { ContextMenu, type ContextMenuItem } from "@/components/ContextMenu";
+import { cn } from "@/components/crm/ui";
 
 interface VoiceNotePlayerProps {
   src: string;
   isMe?: boolean;
   onDelete?: () => void;
   className?: string;
+  /** Chat-bubble corner "tail" (default true). Turn off for standalone cards, e.g. inside notes. */
+  tail?: boolean;
 }
 
-function getWaveformHeights(seed: string, count: number = 26): number[] {
+const BAR_COUNT = 28;
+
+function getWaveformHeights(seed: string, count: number = BAR_COUNT): number[] {
   let hash = 0;
   for (let i = 0; i < seed.length; i++) {
     hash = (hash << 5) - hash + seed.charCodeAt(i);
@@ -20,10 +26,15 @@ function getWaveformHeights(seed: string, count: number = 26): number[] {
   const heights: number[] = [];
   for (let i = 0; i < count; i++) {
     const pseudoRandom = Math.abs(Math.sin(hash + i * 1.42));
-    const h = Math.round(20 + pseudoRandom * 75);
-    heights.push(h);
+    heights.push(Math.round(20 + pseudoRandom * 75));
   }
   return heights;
+}
+
+type AudioContextCtor = typeof AudioContext;
+
+function getAudioContextCtor(): AudioContextCtor | undefined {
+  return window.AudioContext || (window as unknown as { webkitAudioContext?: AudioContextCtor }).webkitAudioContext;
 }
 
 // Recordings are uploaded to Cloudinary as video resources (.webm/.mp4). Changing the extension makes
@@ -58,25 +69,29 @@ async function saveFile(url: string, fileName: string) {
   setTimeout(() => URL.revokeObjectURL(href), 1000);
 }
 
+function formatTime(time: number) {
+  if (!time || Number.isNaN(time) || !Number.isFinite(time)) return "0:00";
+  const minutes = Math.floor(time / 60);
+  const seconds = Math.floor(time % 60);
+  return `${minutes}:${seconds.toString().padStart(2, "0")}`;
+}
+
 type ActionStatus = "idle" | "busy" | "done" | "error";
 
-export function VoiceNotePlayer({
-  src,
-  isMe = false,
-  onDelete,
-  className = "",
-}: VoiceNotePlayerProps) {
+export function VoiceNotePlayer({ src, isMe = false, onDelete, className = "", tail = true }: VoiceNotePlayerProps) {
+  const reduceMotion = useReducedMotion();
   const audioRef = React.useRef<HTMLAudioElement | null>(null);
   const [isPlaying, setIsPlaying] = React.useState(false);
   const [currentTime, setCurrentTime] = React.useState(0);
   const [duration, setDuration] = React.useState(0);
   const [playbackRate, setPlaybackRate] = React.useState(1);
-  const [waveformHeights] = React.useState(() => getWaveformHeights(src, 26));
+  const waveformHeights = React.useMemo(() => getWaveformHeights(src, BAR_COUNT), [src]);
   const [menuPos, setMenuPos] = React.useState<{ x: number; y: number } | null>(null);
   const [status, setStatus] = React.useState<ActionStatus>("idle");
   const statusTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const moreButtonRef = React.useRef<HTMLButtonElement | null>(null);
   const longPressRef = React.useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number; fired: boolean } | null>(null);
+  const scrubbingRef = React.useRef(false);
 
   const closeMenu = React.useCallback(() => setMenuPos(null), []);
 
@@ -124,7 +139,7 @@ export function VoiceNotePlayer({
       try {
         const response = await fetch(src);
         const arrayBuffer = await response.arrayBuffer();
-        const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+        const AudioCtx = getAudioContextCtor();
         if (!AudioCtx) return;
         const ctx = new AudioCtx();
         const decoded = await ctx.decodeAudioData(arrayBuffer);
@@ -151,52 +166,81 @@ export function VoiceNotePlayer({
         setDuration(audio.duration);
       }
     };
-
     const onLoadedMetadata = () => {
       if (audio.duration && Number.isFinite(audio.duration) && audio.duration !== Infinity) {
         setDuration(audio.duration);
       }
     };
-
     const onEnded = () => {
       setIsPlaying(false);
       setCurrentTime(0);
     };
+    const onPause = () => setIsPlaying(false);
 
     audio.addEventListener("timeupdate", onTimeUpdate);
     audio.addEventListener("loadedmetadata", onLoadedMetadata);
     audio.addEventListener("ended", onEnded);
-
+    audio.addEventListener("pause", onPause);
     return () => {
       audio.removeEventListener("timeupdate", onTimeUpdate);
       audio.removeEventListener("loadedmetadata", onLoadedMetadata);
       audio.removeEventListener("ended", onEnded);
+      audio.removeEventListener("pause", onPause);
     };
   }, [src, duration]);
 
   const togglePlay = () => {
     const audio = audioRef.current;
     if (!audio) return;
-
     if (isPlaying) {
       audio.pause();
       setIsPlaying(false);
     } else {
-      audio.play().then(() => setIsPlaying(true)).catch(() => {});
+      audio
+        .play()
+        .then(() => setIsPlaying(true))
+        .catch(() => {});
     }
   };
 
-  const handleSeek = (e: React.MouseEvent<HTMLDivElement>) => {
+  const seekTo = (time: number) => {
     const audio = audioRef.current;
     if (!audio || !duration) return;
+    const next = Math.max(0, Math.min(duration, time));
+    audio.currentTime = next;
+    setCurrentTime(next);
+  };
 
-    const rect = e.currentTarget.getBoundingClientRect();
-    const clickX = e.clientX - rect.left;
-    const percentage = Math.max(0, Math.min(1, clickX / rect.width));
-    const newTime = percentage * duration;
+  const seekFromPointer = (el: HTMLElement, clientX: number) => {
+    const rect = el.getBoundingClientRect();
+    const percentage = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    seekTo(percentage * duration);
+  };
 
-    audio.currentTime = newTime;
-    setCurrentTime(newTime);
+  // Press, then drag sideways to scrub (vertical drags still scroll the page).
+  const onWavePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    scrubbingRef.current = true;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
+    seekFromPointer(e.currentTarget, e.clientX);
+  };
+  const onWavePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (scrubbingRef.current) seekFromPointer(e.currentTarget, e.clientX);
+  };
+  const onWavePointerEnd = () => {
+    scrubbingRef.current = false;
+  };
+  const onWaveKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = e.shiftKey ? 10 : 5;
+    if (e.key === "ArrowRight") seekTo(currentTime + step);
+    else if (e.key === "ArrowLeft") seekTo(currentTime - step);
+    else if (e.key === "Home") seekTo(0);
+    else if (e.key === "End") seekTo(duration);
+    else if (e.key === " " || e.key === "Enter") togglePlay();
+    else return;
+    e.preventDefault();
   };
 
   const nextRate = playbackRate === 1 ? 1.5 : playbackRate === 1.5 ? 2 : 1;
@@ -231,6 +275,7 @@ export function VoiceNotePlayer({
       fired: false,
       timer: setTimeout(() => {
         press.fired = true;
+        scrubbingRef.current = false;
         openMenuAt(x, y);
       }, 500),
     };
@@ -269,14 +314,8 @@ export function VoiceNotePlayer({
     openMenuAt(rect.left, rect.bottom + 6);
   };
 
-  const formatTime = (time: number) => {
-    if (!time || Number.isNaN(time) || !Number.isFinite(time)) return "0:00";
-    const minutes = Math.floor(time / 60);
-    const seconds = Math.floor(time % 60);
-    return `${minutes}:${seconds.toString().padStart(2, "0")}`;
-  };
-
   const progress = duration > 0 ? Math.min(1, currentTime / duration) : 0;
+  const showElapsed = isPlaying || currentTime > 0;
 
   const menuItems: ContextMenuItem[] = [
     {
@@ -328,96 +367,137 @@ export function VoiceNotePlayer({
         onPointerUp={handlePointerEnd}
         onPointerCancel={handlePointerEnd}
         onClickCapture={handleClickCapture}
-        title="Right-click for options"
-        className={`group relative flex items-center gap-3 px-3 py-2.5 rounded-2xl select-none [-webkit-touch-callout:none] transition-all shadow-sm ${
+        title="Right-click or long-press for options"
+        className={cn(
+          "group relative flex w-full min-w-[236px] max-w-[340px] select-none items-center gap-2.5 rounded-[20px] p-2 pr-1.5 [-webkit-touch-callout:none] transition-shadow duration-200",
           isMe
-            ? "bg-blue-50/90 dark:bg-blue-950/40 border border-blue-200/80 dark:border-blue-500/25 text-slate-800 dark:text-slate-100 rounded-tr-sm"
-            : "bg-white dark:bg-[#1E293B] border border-slate-200/80 dark:border-white/10 text-slate-800 dark:text-slate-100 rounded-tl-sm"
-        } ${className}`}
-        style={{ maxWidth: "340px", minWidth: "260px" }}
+            ? "bg-blue-600 text-white shadow-sm"
+            : "bg-white text-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.25)] ring-1 ring-slate-200/80 dark:bg-[#1E293B] dark:text-slate-100 dark:ring-white/10",
+          tail && (isMe ? "rounded-tr-md" : "rounded-tl-md"),
+          menuPos && (isMe ? "ring-2 ring-white/40" : "ring-2 ring-blue-500/40"),
+          className
+        )}
       >
         <audio ref={audioRef} src={src} preload="metadata" />
 
+        {/* Play / pause */}
         <button
           type="button"
           onClick={togglePlay}
-          className="w-9 h-9 shrink-0 rounded-full flex items-center justify-center bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 text-white shadow-md shadow-blue-500/25 transition-transform active:scale-95 cursor-pointer"
+          aria-label={isPlaying ? "Pause voice note" : "Play voice note"}
           title={isPlaying ? "Pause" : "Play"}
-        >
-          {isPlaying ? (
-            <Pause className="w-4 h-4 fill-current" />
-          ) : (
-            <Play className="w-4 h-4 fill-current ml-0.5" />
+          className={cn(
+            "relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-transform duration-150 active:scale-90 cursor-pointer",
+            isMe
+              ? "bg-white text-blue-600 shadow-[0_6px_14px_-6px_rgba(15,23,42,0.45)]"
+              : "bg-blue-600 hover:bg-blue-700 text-white shadow-sm"
           )}
+        >
+          {isPlaying && !reduceMotion && (
+            <motion.span
+              aria-hidden
+              className={cn("absolute inset-0 rounded-full", isMe ? "bg-white/50" : "bg-blue-500/40")}
+              initial={{ scale: 1, opacity: 0.6 }}
+              animate={{ scale: 1.45, opacity: 0 }}
+              transition={{ duration: 1.4, repeat: Infinity, ease: "easeOut" }}
+            />
+          )}
+          {isPlaying ? <Pause className="relative h-4 w-4 fill-current" /> : <Play className="relative ml-0.5 h-4 w-4 fill-current" />}
         </button>
 
-        <div className="flex-1 flex flex-col justify-center min-w-0">
+        <div className="flex min-w-0 flex-1 flex-col justify-center">
+          {/* Waveform = progress + seek bar */}
           <div
-            onClick={handleSeek}
-            className="h-8 flex items-center justify-between gap-[3px] cursor-pointer py-1"
-            title="Click to seek"
+            role="slider"
+            tabIndex={0}
+            aria-label="Seek"
+            aria-valuemin={0}
+            aria-valuemax={Math.round(duration)}
+            aria-valuenow={Math.round(currentTime)}
+            aria-valuetext={`${formatTime(currentTime)} of ${formatTime(duration)}`}
+            onPointerDown={onWavePointerDown}
+            onPointerMove={onWavePointerMove}
+            onPointerUp={onWavePointerEnd}
+            onPointerCancel={onWavePointerEnd}
+            onKeyDown={onWaveKeyDown}
+            className="flex h-8 cursor-pointer touch-pan-y items-center justify-between gap-[2px] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50"
           >
             {waveformHeights.map((heightPercent, idx) => {
-              const barProgress = idx / (waveformHeights.length - 1);
-              const isPlayed = barProgress <= progress;
-
+              const isPlayed = idx / (waveformHeights.length - 1) <= progress && progress > 0;
               return (
-                <div
-                  key={idx}
-                  className="flex-1 flex items-center justify-center h-full min-w-0"
-                >
-                  <div
-                    className={`w-full max-w-[4px] rounded-full transition-colors duration-100 ${
-                      isPlayed
+                <span key={idx} className="flex h-full min-w-0 flex-1 items-center justify-center">
+                  <span
+                    className={cn(
+                      "w-full max-w-[3.5px] rounded-full transition-colors duration-150",
+                      isMe
+                        ? isPlayed
+                          ? "bg-white"
+                          : "bg-white/35"
+                        : isPlayed
                         ? "bg-blue-600 dark:bg-blue-400"
-                        : "bg-slate-300 dark:bg-slate-700 group-hover:bg-slate-400 dark:group-hover:bg-slate-600"
-                    }`}
-                    style={{
-                      height: `${heightPercent}%`,
-                      minHeight: "6px",
-                      maxHeight: "26px",
-                    }}
+                        : "bg-slate-300 group-hover:bg-slate-400/80 dark:bg-slate-600 dark:group-hover:bg-slate-500"
+                    )}
+                    style={{ height: `${heightPercent}%`, minHeight: 5, maxHeight: 26 }}
                   />
-                </div>
+                </span>
               );
             })}
           </div>
 
-          <div className="flex items-center justify-between text-[10px] font-semibold tracking-wide opacity-80 px-0.5 mt-0.5">
-            <span className="font-mono text-blue-600 dark:text-blue-400 font-bold">
-              {isPlaying || currentTime > 0 ? formatTime(currentTime) : formatTime(duration)}
+          <div className="mt-0.5 flex items-center gap-2 px-0.5 text-[10.5px] font-semibold">
+            <span className={cn("font-mono font-bold tabular-nums", isMe ? "text-white/90" : "text-blue-600 dark:text-blue-400")}>
+              {showElapsed ? formatTime(currentTime) : formatTime(duration)}
             </span>
+            {showElapsed && duration > 0 && (
+              <span className={cn("font-mono tabular-nums", isMe ? "text-white/60" : "text-slate-400 dark:text-slate-500")}>/ {formatTime(duration)}</span>
+            )}
             <button
               type="button"
               onClick={cycleSpeed}
-              className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/20 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
-              title="Playback Speed"
+              title="Playback speed"
+              aria-label={`Playback speed ${playbackRate}x`}
+              className={cn(
+                "ml-auto inline-flex h-5 min-w-[30px] items-center justify-center rounded-full px-1.5 text-[10px] font-extrabold tabular-nums transition-colors cursor-pointer",
+                isMe
+                  ? "bg-white/15 text-white hover:bg-white/25"
+                  : playbackRate !== 1
+                  ? "bg-blue-600 text-white"
+                  : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-white/10 dark:text-slate-300 dark:hover:bg-white/20"
+              )}
             >
-              {playbackRate}x
+              {playbackRate}×
             </button>
           </div>
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex shrink-0 items-center">
           <button
             ref={moreButtonRef}
             type="button"
             onClick={toggleMenuFromButton}
             aria-haspopup="menu"
             aria-expanded={!!menuPos}
+            aria-label="Voice note options"
             title={status === "busy" ? "Downloading…" : "More options"}
-            className="w-7 h-7 rounded-full flex items-center justify-center bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-500/20 transition-colors cursor-pointer"
+            className={cn(
+              "flex h-9 w-9 items-center justify-center rounded-full transition-colors cursor-pointer",
+              isMe
+                ? "text-white/85 hover:bg-white/15"
+                : "text-slate-500 hover:bg-slate-100 hover:text-blue-600 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-blue-400",
+              menuPos && (isMe ? "bg-white/15" : "bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-400")
+            )}
           >
             {status === "busy" ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <Loader2 className="h-4 w-4 animate-spin" />
             ) : status === "done" ? (
-              <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <Check className={cn("h-4 w-4", isMe ? "text-white" : "text-emerald-600 dark:text-emerald-400")} strokeWidth={2.6} />
             ) : status === "error" ? (
-              <X className="w-3.5 h-3.5 text-rose-500" />
+              <X className="h-4 w-4 text-rose-500" />
             ) : (
               <>
-                <Mic className={`w-3.5 h-3.5 group-hover:hidden ${menuPos ? "hidden" : ""}`} />
-                <MoreVertical className={`w-3.5 h-3.5 group-hover:block ${menuPos ? "block" : "hidden"}`} />
+                {/* Touch & idle desktop: ⋯ is always visible; desktop shows a mic until hovered. */}
+                <Mic className={cn("hidden h-4 w-4", !menuPos && "lg:block lg:group-hover:hidden")} />
+                <EllipsisVertical className={cn("h-4 w-4", !menuPos && "lg:hidden lg:group-hover:block")} />
               </>
             )}
           </button>
@@ -429,21 +509,19 @@ export function VoiceNotePlayer({
                 e.stopPropagation();
                 onDelete();
               }}
-              className="p-1 rounded-lg text-rose-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/20 transition-colors"
-              title="Delete Audio"
+              aria-label="Delete voice note"
+              title="Delete voice note"
+              className={cn(
+                "flex h-8 w-8 items-center justify-center rounded-full transition-colors cursor-pointer",
+                isMe ? "text-white/75 hover:bg-white/15 hover:text-white" : "text-rose-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10"
+              )}
             >
-              <Trash2 className="w-3.5 h-3.5" />
+              <Trash2 className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
       </div>
-      <ContextMenu
-        position={menuPos}
-        items={menuItems}
-        title={`Voice note · ${formatTime(duration)}`}
-        onClose={closeMenu}
-        toggleRef={moreButtonRef}
-      />
+      <ContextMenu position={menuPos} items={menuItems} title={`Voice note · ${formatTime(duration)}`} onClose={closeMenu} toggleRef={moreButtonRef} />
     </>
   );
 }

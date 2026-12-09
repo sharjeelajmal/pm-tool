@@ -28,6 +28,7 @@ import {
   itemVariants,
   listVariants,
   useFeedback,
+  useIsPhone,
   type DropdownOption,
 } from "@/components/crm/ui";
 
@@ -171,6 +172,7 @@ export function DateRangePicker({
   className?: string;
 }) {
   const [draft, setDraft] = React.useState<{ from: Date | null; to: Date | null }>({ from: null, to: null });
+  const isPhone = useIsPhone();
 
   const pick = (day: Date) =>
     setDraft((d) => (!d.from || d.to || day < d.from ? { from: day, to: null } : { from: d.from, to: day }));
@@ -179,6 +181,7 @@ export function DateRangePicker({
     <Popover
       align={align}
       width={460}
+      title="Date range"
       trigger={(props) => (
         <button
           {...props}
@@ -189,7 +192,7 @@ export function DateRangePicker({
             props.onClick(e);
           }}
           className={cn(
-            "h-10 inline-flex items-center gap-2 px-3 rounded-xl border text-sm font-semibold transition-all cursor-pointer whitespace-nowrap shadow-sm",
+            "h-10 min-w-0 inline-flex items-center gap-2 px-3 rounded-xl border text-sm font-semibold transition-all cursor-pointer whitespace-nowrap shadow-sm",
             value.preset !== "all"
               ? "border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-500/40 dark:bg-blue-500/10 dark:text-blue-300"
               : "border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.04] text-slate-700 dark:text-slate-200 hover:border-slate-300",
@@ -197,15 +200,20 @@ export function DateRangePicker({
             className
           )}
         >
-          <CalendarRange className="w-4 h-4" />
-          {rangeLabel(value)}
-          <ChevronDown className={cn("w-3.5 h-3.5 opacity-60 transition-transform duration-300", props["aria-expanded"] && "rotate-180")} />
+          <CalendarRange className="w-4 h-4 shrink-0" />
+          <span className="truncate">{rangeLabel(value)}</span>
+          <ChevronDown className={cn("w-3.5 h-3.5 shrink-0 opacity-60 transition-transform duration-300 ml-auto", props["aria-expanded"] && "rotate-180")} />
         </button>
       )}
     >
       {(close) => (
-        <div className="flex flex-col sm:flex-row gap-2 p-1">
-          <motion.div initial="hidden" animate="show" variants={listVariants} className="flex sm:flex-col flex-wrap gap-0.5 sm:w-36 sm:border-r border-slate-100 dark:border-white/5 sm:pr-2">
+        <div className={cn("flex flex-col sm:flex-row gap-2", isPhone ? "p-2 gap-4" : "p-1")}>
+          <motion.div
+            initial="hidden"
+            animate="show"
+            variants={listVariants}
+            className={cn(isPhone ? "grid grid-cols-2 gap-1.5" : "flex sm:flex-col flex-wrap gap-0.5 sm:w-36 sm:border-r border-slate-100 dark:border-white/5 sm:pr-2")}
+          >
             {(Object.keys(PRESET_LABELS) as RangePreset[])
               .filter((p) => p !== "custom")
               .map((preset) => (
@@ -218,7 +226,8 @@ export function DateRangePicker({
                     close();
                   }}
                   className={cn(
-                    "text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors",
+                    "text-left rounded-lg font-semibold cursor-pointer transition-colors",
+                    isPhone ? "h-11 px-3.5 rounded-xl text-sm bg-slate-50 dark:bg-white/[0.04]" : "px-2.5 py-1.5 text-xs",
                     value.preset === preset
                       ? "bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300"
                       : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5"
@@ -236,7 +245,7 @@ export function DateRangePicker({
                 {draft.to ? draft.to.toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "End"}
               </span>
               <Button
-                size="xs"
+                size={isPhone ? "md" : "xs"}
                 variant="primary"
                 disabled={!draft.from}
                 onClick={() => {
@@ -276,21 +285,27 @@ export function StatusPicker({
   onChange: (status: LeadStatus) => void;
   disabled?: boolean;
 }) {
+  const isPhone = useIsPhone();
   return (
     <Popover
       width={200}
+      title="Lead status"
       trigger={(props) => (
-        <button {...props} type="button" disabled={disabled} className="inline-flex items-center gap-1 cursor-pointer disabled:cursor-default group">
+        <button {...props} type="button" disabled={disabled} className="inline-flex items-center gap-1 cursor-pointer disabled:cursor-default group min-h-7 pointer-coarse:min-h-9">
           <motion.span key={value} initial={{ scale: 0.85, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 500, damping: 28 }}>
             <StatusBadge status={value} />
           </motion.span>
-          {!disabled && <ChevronDown className={cn("w-3 h-3 text-slate-400 opacity-0 group-hover:opacity-100 transition-all", props["aria-expanded"] && "opacity-100 rotate-180")} />}
+          {!disabled && (
+            <ChevronDown
+              className={cn("w-3 h-3 text-slate-400 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 transition-all", props["aria-expanded"] && "opacity-100 rotate-180")}
+            />
+          )}
         </button>
       )}
     >
       {(close) => (
         <motion.div className="flex flex-col" initial="hidden" animate="show" variants={listVariants}>
-          <div className="px-2.5 pt-1.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Lead status</div>
+          {!isPhone && <div className="px-2.5 pt-1.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Lead status</div>}
           {LEAD_STATUSES.map((status) => (
             <motion.button
               variants={itemVariants}
@@ -301,7 +316,8 @@ export function StatusPicker({
                 if (status !== value) onChange(status);
               }}
               className={cn(
-                "flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-semibold cursor-pointer transition-colors",
+                "flex items-center gap-2.5 rounded-xl font-semibold cursor-pointer transition-colors",
+                isPhone ? "min-h-12 px-3 gap-3 text-[15px]" : "px-2.5 py-2 text-xs pointer-coarse:py-2.5 pointer-coarse:text-[13px]",
                 status === value ? "bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300" : "text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/5"
               )}
             >
@@ -374,10 +390,15 @@ export function TagInput({ value, onChange, placeholder = "Add tag…" }: { valu
             initial={{ scale: 0.6, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             exit={{ scale: 0.6, opacity: 0 }}
-            className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-blue-500/15 dark:to-indigo-500/15 ring-1 ring-inset ring-blue-200/60 dark:ring-blue-500/20 px-2 py-0.5 text-[11px] font-semibold text-blue-700 dark:text-blue-200"
+            className="inline-flex items-center gap-1 rounded-lg bg-blue-50 dark:bg-blue-500/15 ring-1 ring-inset ring-blue-200/60 dark:ring-blue-500/20 px-2 py-0.5 text-[11px] font-semibold text-blue-700 dark:text-blue-200"
           >
             #{tag}
-            <button type="button" onClick={() => onChange(value.filter((t) => t !== tag))} className="text-blue-400 hover:text-rose-500 cursor-pointer">
+            <button
+              type="button"
+              onClick={() => onChange(value.filter((t) => t !== tag))}
+              aria-label={`Remove tag ${tag}`}
+              className="relative text-blue-400 hover:text-rose-500 cursor-pointer after:absolute after:-inset-2 after:content-['']"
+            >
               <X className="w-3 h-3" />
             </button>
           </motion.span>
@@ -396,7 +417,7 @@ export function TagInput({ value, onChange, placeholder = "Add tag…" }: { valu
         }}
         onBlur={() => draft.trim() && add(draft)}
         placeholder={value.length ? "" : placeholder}
-        className="flex-1 min-w-[80px] bg-transparent text-sm outline-none px-1 text-slate-800 dark:text-slate-100 placeholder:text-slate-400"
+        className="flex-1 min-w-[80px] bg-transparent text-base sm:text-sm outline-none px-1 text-slate-800 dark:text-slate-100 placeholder:text-slate-400"
       />
     </div>
   );
@@ -466,7 +487,7 @@ export function CustomFieldInput({
             value={text}
             onChange={(e) => onChange(e.target.value)}
             onBlur={(e) => commit(e.target.value)}
-            className="w-full min-h-[72px] rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0B1120]/60 px-3 py-2 text-sm focus:outline-none focus:ring-4 focus:ring-blue-500/15 focus:border-blue-500"
+            className="w-full min-h-[72px] rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0B1120]/60 px-3 py-2 text-base sm:text-sm focus:outline-none focus:ring-4 focus:ring-blue-500/15 focus:border-blue-500"
           />
         );
       }
@@ -494,7 +515,7 @@ export function CustomFieldInput({
       step={field.type === "monetary" ? "0.01" : undefined}
       onChange={(e) => onChange(parse(e.target.value))}
       onBlur={(e) => commit(parse(e.target.value))}
-      className={compact ? "h-9 rounded-none border-0 bg-transparent focus:ring-0 dark:bg-transparent" : ""}
+      className={compact ? "h-9 rounded-none border-0 bg-transparent focus:ring-0 dark:bg-transparent text-base sm:text-[13px]" : ""}
     />
   );
 }
@@ -555,7 +576,7 @@ export function ContactPicker({
           initial={{ opacity: 0, scale: 0.98 }}
           animate={{ opacity: 1, scale: 1 }}
           exit={{ opacity: 0, scale: 0.98 }}
-          className="flex items-center gap-3 rounded-2xl border border-blue-200/70 dark:border-blue-500/25 bg-gradient-to-r from-blue-50/80 to-indigo-50/50 dark:from-blue-500/10 dark:to-indigo-500/5 px-3 py-2.5"
+          className="flex items-center gap-3 rounded-2xl border border-blue-200/70 dark:border-blue-500/25 bg-blue-50/70 dark:bg-blue-500/10 px-3 py-2.5"
         >
           <Avatar name={value.name} size="md" />
           <div className="flex-1 min-w-0">
@@ -563,7 +584,7 @@ export function ContactPicker({
             <div className="text-[11px] text-slate-500 truncate">{[value.businessName, value.phone].filter(Boolean).join(" · ") || "No details"}</div>
           </div>
           {!disabled && (
-            <button type="button" onClick={() => onChange(null)} className="text-xs font-bold text-blue-600 hover:underline cursor-pointer">
+            <button type="button" onClick={() => onChange(null)} className="h-9 px-2 -mr-1 rounded-lg text-xs font-bold text-blue-600 hover:underline cursor-pointer">
               Change
             </button>
           )}
@@ -583,12 +604,13 @@ export function ContactPicker({
             <Input placeholder="Phone" value={draft.phone} onChange={(e) => setDraft({ ...draft, phone: e.target.value })} />
           </div>
           <div className="flex justify-end gap-2">
-            <Button size="xs" onClick={() => setCreating(false)}>
+            <Button size="xs" onClick={() => setCreating(false)} className="pointer-coarse:h-9 pointer-coarse:px-3.5">
               Cancel
             </Button>
             <Button
               size="xs"
               variant="primary"
+              className="pointer-coarse:h-9 pointer-coarse:px-3.5"
               loading={saving}
               disabled={!draft.firstName.trim() && !draft.businessName.trim() && !draft.phone.trim()}
               onClick={async () => {
@@ -623,7 +645,7 @@ export function ContactPicker({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search leads by name, business, phone…"
-              className="w-full h-11 pl-9 pr-3 text-sm bg-white dark:bg-[#0B1120]/60 outline-none text-slate-800 dark:text-slate-100 placeholder:text-slate-400"
+              className="w-full h-11 pl-9 pr-3 text-base sm:text-sm bg-white dark:bg-[#0B1120]/60 outline-none text-slate-800 dark:text-slate-100 placeholder:text-slate-400"
             />
             {loading && <Spinner className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4" />}
           </div>
@@ -634,7 +656,7 @@ export function ContactPicker({
                 key={c.id}
                 type="button"
                 onClick={() => onChange(toPicked(c))}
-                className="w-full flex items-center gap-3 px-2.5 py-2 rounded-xl text-left hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer transition-colors"
+                className="w-full flex items-center gap-3 px-2.5 py-2 pointer-coarse:py-2.5 rounded-xl text-left hover:bg-slate-50 active:bg-slate-100 dark:hover:bg-white/5 dark:active:bg-white/5 cursor-pointer transition-colors"
               >
                 <Avatar name={contactDisplayName(c)} size="sm" />
                 <div className="min-w-0 flex-1">
@@ -652,7 +674,7 @@ export function ContactPicker({
               setDraft({ firstName: query, businessName: "", phone: "" });
               setCreating(true);
             }}
-            className="w-full flex items-center gap-2 px-3 py-2.5 text-xs font-bold text-blue-600 dark:text-blue-400 border-t border-slate-100 dark:border-white/5 hover:bg-blue-50 dark:hover:bg-blue-500/10 cursor-pointer"
+            className="w-full flex items-center gap-2 px-3 py-2.5 pointer-coarse:py-3.5 text-xs font-bold text-blue-600 dark:text-blue-400 border-t border-slate-100 dark:border-white/5 hover:bg-blue-50 dark:hover:bg-blue-500/10 cursor-pointer"
           >
             <UserPlus className="w-4 h-4" />
             Create a new lead{query ? ` “${query}”` : ""}
@@ -667,4 +689,61 @@ export function ContactPicker({
 // Custom fields that apply to a given list (no listIds = all lists).
 export function fieldsForList(fields: CrmFieldDTO[], listId: string) {
   return fields.filter((f) => !f.listIds.length || (listId && f.listIds.includes(listId)));
+}
+
+/* ------------------------------------------------------------------ */
+/* Filter sheets (phones)                                             */
+/* ------------------------------------------------------------------ */
+
+/** Labelled group inside a filter / settings sheet. */
+export function SheetSection({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
+  return (
+    <section className={cn("flex flex-col gap-2", className)}>
+      <h3 className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">{label}</h3>
+      {children}
+    </section>
+  );
+}
+
+/** Touch-sized single-choice list (sort orders, views…) with an animated radio dot. */
+export function RadioList<T extends string>({
+  value,
+  onChange,
+  options,
+  className,
+}: {
+  value: T;
+  onChange: (value: T) => void;
+  options: { value: T; label: string; hint?: string }[];
+  className?: string;
+}) {
+  const id = React.useId();
+  return (
+    <div role="radiogroup" className={cn("flex flex-col rounded-2xl ring-1 ring-slate-200/80 dark:ring-white/10 divide-y divide-slate-100 dark:divide-white/5 overflow-hidden", className)}>
+      {options.map((opt) => {
+        const active = opt.value === value;
+        return (
+          <button
+            key={opt.value}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => onChange(opt.value)}
+            className={cn(
+              "flex items-center justify-between gap-3 min-h-12 px-4 py-2 text-left cursor-pointer transition-colors",
+              active ? "text-blue-700 bg-blue-50/70 dark:text-blue-300 dark:bg-blue-500/10" : "text-slate-700 dark:text-slate-200 hover:bg-slate-50 active:bg-slate-50 dark:hover:bg-white/5 dark:active:bg-white/5"
+            )}
+          >
+            <span className="min-w-0">
+              <span className="block text-[15px] sm:text-sm font-semibold truncate">{opt.label}</span>
+              {opt.hint && <span className="block text-[11px] text-slate-400 truncate">{opt.hint}</span>}
+            </span>
+            <span className={cn("w-5 h-5 shrink-0 rounded-full border-2 flex items-center justify-center", active ? "border-blue-600" : "border-slate-300 dark:border-white/20")}>
+              {active && <motion.span layoutId={`radio-${id}`} transition={{ type: "spring", stiffness: 500, damping: 34 }} className="w-2.5 h-2.5 rounded-full bg-blue-600" />}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
 }
